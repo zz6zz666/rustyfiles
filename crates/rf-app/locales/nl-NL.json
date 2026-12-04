@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Badges tonen die apps op hun taakbalkknoppen plaatsen",
  "85389958": "Het aantal ongelezen berichten van een chat verschijnt bijvoorbeeld op het pictogram in de Dock. Vereist de systeemvakpictogrammen; een app die al actief was, toont zijn badge na een herstart.",
  "9abb8662": "Een tabblad met dubbele panelen toont in de titel de mappen van beide panelen, het linkerpaneel eerst; het deel van het actieve paneel wordt gemarkeerd",
- "551b5dda": "Dit venster is de sessie ‘{name}’: Opslaan werkt deze bij met de tabbladen van dit venster. Typ een andere naam om een nieuwe sessie op te slaan."
+ "551b5dda": "Dit venster is de sessie ‘{name}’: Opslaan werkt deze bij met de tabbladen van dit venster. Typ een andere naam om een nieuwe sessie op te slaan.",
+ "bb87f033": "Het gekozen bestand komt niet overeen met het geselecteerde bestandstype.",
+ "0d5427f4": "Alleen-lezen bestanden kunnen niet worden geretourneerd.",
+ "e3399ce8": "Het bestand wordt gebruikt door een ander programma.",
+ "b5cd6b62": "{name} bestaat niet. Wilt u het maken?",
+ "9ac06b66": "De bestandsnaam is ongeldig. Deze mag geen van deze tekens bevatten: \\ / : * ? \" < > |.",
+ "a0ed428f": "De bestandsnaam is te lang.",
+ "047b8381": "Het bestand kan niet worden gemaakt.",
+ "45b612a0": "Het bestand kan niet worden gemaakt. Controleer of u toestemming hebt om in deze map te schrijven.",
+ "8aa21fea": "De map om in op te slaan is niet gevonden.",
+ "937a0476": "Vorige versies weergeven",
+ "1a058cf0": "Mappen verbergen",
+ "8327e8a6": "Mappen verkennen",
+ "cade5246": "Kan hier niet opslaan. Kies een andere locatie."
 }

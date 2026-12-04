@@ -18,3 +18,10 @@ serde_json.workspace = true
 
 [build-dependencies]
 embed-resource = "3"
+
+# A test binary of its own: it serves the dialog in-process and re-runs itself with `--pick` to
+# play the picker, so `cargo test -p rf-dialog` covers the COM semantics without a desktop.
+[[test]]
+name = "semantics"
+path = "tests/semantics.rs"
+harness = false

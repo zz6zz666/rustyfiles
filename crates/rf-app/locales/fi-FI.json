@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Näytä merkit, jotka sovellukset lisäävät tehtäväpalkin painikkeisiinsa",
  "85389958": "Esimerkiksi keskustelun lukemattomien määrä näkyy sen kuvakkeessa Dockissa. Vaatii ilmaisinalueen kuvakkeet; jo käynnissä ollut sovellus näyttää merkkinsä uudelleenkäynnistyksen jälkeen.",
  "9abb8662": "Kaksiruutuinen välilehti näyttää nimessään molempien ruutujen kansiot, vasen ruutu ensin; aktiivisen ruudun osa korostetaan",
- "551b5dda": "Tämä ikkuna on istunto ”{name}”: Tallenna päivittää sen tämän ikkunan välilehdillä. Kirjoita toinen nimi tallentaaksesi uuden istunnon."
+ "551b5dda": "Tämä ikkuna on istunto ”{name}”: Tallenna päivittää sen tämän ikkunan välilehdillä. Kirjoita toinen nimi tallentaaksesi uuden istunnon.",
+ "bb87f033": "Valittu tiedosto ei vastaa valittua tiedostotyyppiä.",
+ "0d5427f4": "Vain luku -tiedostoja ei voi palauttaa.",
+ "e3399ce8": "Tiedosto on toisen ohjelman käytössä.",
+ "b5cd6b62": "Tiedostoa {name} ei ole. Haluatko luoda sen?",
+ "9ac06b66": "Tiedostonimi ei kelpaa. Se ei voi sisältää seuraavia merkkejä: \\ / : * ? \" < > |.",
+ "a0ed428f": "Tiedostonimi on liian pitkä.",
+ "047b8381": "Tiedostoa ei voitu luoda.",
+ "45b612a0": "Tiedostoa ei voitu luoda. Varmista, että sinulla on oikeus kirjoittaa tähän kansioon.",
+ "8aa21fea": "Tallennuskansiota ei löytynyt.",
+ "937a0476": "Näytä aiemmat versiot",
+ "1a058cf0": "Piilota kansiot",
+ "8327e8a6": "Selaa kansioita",
+ "cade5246": "Tähän ei voi tallentaa. Valitse toinen sijainti."
 }

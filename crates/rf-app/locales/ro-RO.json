@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Afișează insignele pe care aplicațiile le pun pe butoanele din bara de activități",
  "85389958": "Numărul de mesaje necitite ale unei conversații, de exemplu, apare pe pictograma ei din Dock. Necesită pictogramele din bara de sistem; o aplicație care rula deja își arată insigna după repornire.",
  "9abb8662": "O filă cu panou dublu afișează în titlu folderele ambelor panouri, întâi pe cel din stânga; partea panoului activ este evidențiată",
- "551b5dda": "Această fereastră este sesiunea „{name}”: Salvare o actualizează cu filele acestei ferestre. Scrieți alt nume pentru a salva o sesiune nouă."
+ "551b5dda": "Această fereastră este sesiunea „{name}”: Salvare o actualizează cu filele acestei ferestre. Scrieți alt nume pentru a salva o sesiune nouă.",
+ "bb87f033": "Fișierul ales nu corespunde tipului de fișier selectat.",
+ "0d5427f4": "Fișierele doar pentru citire nu pot fi returnate.",
+ "e3399ce8": "Fișierul este utilizat de un alt program.",
+ "b5cd6b62": "{name} nu există. Doriți să-l creați?",
+ "9ac06b66": "Numele fișierului nu este valid. Nu poate conține niciunul dintre aceste caractere: \\ / : * ? \" < > |.",
+ "a0ed428f": "Numele fișierului este prea lung.",
+ "047b8381": "Fișierul nu a putut fi creat.",
+ "45b612a0": "Fișierul nu a putut fi creat. Asigurați-vă că aveți permisiunea de a scrie în acest folder.",
+ "8aa21fea": "Folderul în care să se salveze nu a fost găsit.",
+ "937a0476": "Afișați versiunile anterioare",
+ "1a058cf0": "Ascunde folderele",
+ "8327e8a6": "Răsfoiți folderele",
+ "cade5246": "Nu se poate salva aici. Alegeți o altă locație."
 }

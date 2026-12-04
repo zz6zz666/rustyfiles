@@ -15237,5 +15237,83 @@
   "key": "Bu pencere «{name}» oturumu: Kaydet onu bu penceredeki sekmelerle günceller. Yeni bir oturum için başka bir ad yazın.",
   "tr": "Bu pencere «{name}» oturumu: Kaydet onu bu penceredeki sekmelerle günceller. Yeni bir oturum için başka bir ad yazın.",
   "en": "This window is the session “{name}”: Save updates it with this window's tabs. Type another name to save a new session."
+ },
+ {
+  "id": "bb87f033",
+  "key": "Seçilen dosya seçili türe uymuyor.",
+  "tr": "Seçilen dosya seçili türe uymuyor.",
+  "en": "The chosen file does not match the selected file type."
+ },
+ {
+  "id": "0d5427f4",
+  "key": "Salt okunur dosyalar döndürülemez.",
+  "tr": "Salt okunur dosyalar döndürülemez.",
+  "en": "Read-only files cannot be returned."
+ },
+ {
+  "id": "e3399ce8",
+  "key": "Dosya başka bir program tarafından kullanılıyor.",
+  "tr": "Dosya başka bir program tarafından kullanılıyor.",
+  "en": "The file is in use by another program."
+ },
+ {
+  "id": "b5cd6b62",
+  "key": "{name} dosyası yok. Oluşturulsun mu?",
+  "tr": "{name} dosyası yok. Oluşturulsun mu?",
+  "en": "{name} does not exist. Do you want to create it?"
+ },
+ {
+  "id": "9ac06b66",
+  "key": "Dosya adı geçersiz. Şu karakterleri içeremez: \\ / : * ? \" < > |.",
+  "tr": "Dosya adı geçersiz. Şu karakterleri içeremez: \\ / : * ? \" < > |.",
+  "en": "The file name is not valid. It can't contain any of these characters: \\ / : * ? \" < > |."
+ },
+ {
+  "id": "a0ed428f",
+  "key": "Dosya adı çok uzun.",
+  "tr": "Dosya adı çok uzun.",
+  "en": "The file name is too long."
+ },
+ {
+  "id": "047b8381",
+  "key": "Dosya oluşturulamadı.",
+  "tr": "Dosya oluşturulamadı.",
+  "en": "The file could not be created."
+ },
+ {
+  "id": "45b612a0",
+  "key": "Dosya oluşturulamadı. Bu klasöre yazma izniniz olduğundan emin olun.",
+  "tr": "Dosya oluşturulamadı. Bu klasöre yazma izniniz olduğundan emin olun.",
+  "en": "The file could not be created. Make sure you have permission to write to this folder."
+ },
+ {
+  "id": "8aa21fea",
+  "key": "Kaydedilecek klasör bulunamadı.",
+  "tr": "Kaydedilecek klasör bulunamadı.",
+  "en": "The folder to save in was not found."
+ },
+ {
+  "id": "937a0476",
+  "key": "Önceki sürümleri göster",
+  "tr": "Önceki sürümleri göster",
+  "en": "Show previous versions"
+ },
+ {
+  "id": "1a058cf0",
+  "key": "Klasörleri gizle",
+  "tr": "Klasörleri gizle",
+  "en": "Hide folders"
+ },
+ {
+  "id": "8327e8a6",
+  "key": "Klasörlere göz at",
+  "tr": "Klasörlere göz at",
+  "en": "Browse folders"
+ },
+ {
+  "id": "cade5246",
+  "key": "Buraya kaydedilemez. Lütfen başka bir konum seçin.",
+  "tr": "Buraya kaydedilemez. Lütfen başka bir konum seçin.",
+  "en": "Cannot save here. Please choose another location."
  }
 ]

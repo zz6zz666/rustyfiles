@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Rodyti ženkliukus, kuriuos programos deda ant savo užduočių juostos mygtukų",
  "85389958": "Pavyzdžiui, pokalbio neskaitytų pranešimų skaičius rodomas jo piktogramoje Dock. Reikia dėklo piktogramų; jau veikusi programa savo ženkliuką parodo paleidus iš naujo.",
  "9abb8662": "Dvigubos srities skirtukas pavadinime rodo abiejų sričių aplankus, pirmiausia kairiosios; aktyvios srities dalis paryškinama",
- "551b5dda": "Šis langas yra sesija „{name}“: Išsaugoti ją atnaujina šio lango skirtukais. Norėdami išsaugoti naują sesiją, įveskite kitą pavadinimą."
+ "551b5dda": "Šis langas yra sesija „{name}“: Išsaugoti ją atnaujina šio lango skirtukais. Norėdami išsaugoti naują sesiją, įveskite kitą pavadinimą.",
+ "bb87f033": "Pasirinktas failas neatitinka pasirinkto failo tipo.",
+ "0d5427f4": "Tik skaitomų failų grąžinti negalima.",
+ "e3399ce8": "Failą naudoja kita programa.",
+ "b5cd6b62": "Failo {name} nėra. Ar norite jį sukurti?",
+ "9ac06b66": "Failo pavadinimas netinkamas. Jame negali būti nė vieno iš šių simbolių: \\ / : * ? \" < > |.",
+ "a0ed428f": "Failo pavadinimas per ilgas.",
+ "047b8381": "Nepavyko sukurti failo.",
+ "45b612a0": "Nepavyko sukurti failo. Įsitikinkite, kad turite teisę rašyti į šį aplanką.",
+ "8aa21fea": "Nerastas aplankas, kuriame reikia įrašyti.",
+ "937a0476": "Rodyti ankstesnes versijas",
+ "1a058cf0": "Slėpti aplankus",
+ "8327e8a6": "Naršyti aplankus",
+ "cade5246": "Čia išsaugoti negalima. Pasirinkite kitą vietą."
 }

@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Tunjukkan lencana yang diletakkan aplikasi pada butang bar tugas mereka",
  "85389958": "Contohnya, bilangan mesej belum dibaca sesebuah sembang dipaparkan pada ikonnya dalam Dock. Memerlukan ikon dulang; aplikasi yang sudah berjalan menunjukkan lencananya selepas dimulakan semula.",
  "9abb8662": "Tab panel dwi memaparkan folder kedua-dua panel pada tajuknya, panel kiri dahulu; bahagian panel yang difokus diserlahkan",
- "551b5dda": "Tetingkap ini ialah sesi “{name}”: Simpan mengemas kininya dengan tab tetingkap ini. Taip nama lain untuk menyimpan sesi baharu."
+ "551b5dda": "Tetingkap ini ialah sesi “{name}”: Simpan mengemas kininya dengan tab tetingkap ini. Taip nama lain untuk menyimpan sesi baharu.",
+ "bb87f033": "Fail yang dipilih tidak sepadan dengan jenis fail yang dipilih.",
+ "0d5427f4": "Fail baca sahaja tidak boleh dikembalikan.",
+ "e3399ce8": "Fail sedang digunakan oleh program lain.",
+ "b5cd6b62": "{name} tidak wujud. Adakah anda mahu menciptanya?",
+ "9ac06b66": "Nama fail tidak sah. Ia tidak boleh mengandungi mana-mana aksara ini: \\ / : * ? \" < > |.",
+ "a0ed428f": "Nama fail terlalu panjang.",
+ "047b8381": "Fail tidak dapat dicipta.",
+ "45b612a0": "Fail tidak dapat dicipta. Pastikan anda mempunyai kebenaran untuk menulis ke folder ini.",
+ "8aa21fea": "Folder untuk menyimpan tidak ditemui.",
+ "937a0476": "Tunjukkan versi terdahulu",
+ "1a058cf0": "Sembunyikan folder",
+ "8327e8a6": "Layari folder",
+ "cade5246": "Tidak boleh simpan di sini. Sila pilih lokasi lain."
 }

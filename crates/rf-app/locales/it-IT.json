@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Mostra i badge che le app mettono sui pulsanti della barra delle applicazioni",
  "85389958": "Il numero di messaggi non letti di una chat, ad esempio, compare sulla sua icona nel Dock. Richiede le icone dell'area di notifica; un'app già in esecuzione mostra il badge dopo il riavvio.",
  "9abb8662": "Una scheda a doppio riquadro mostra nel titolo le cartelle di entrambi i riquadri, prima quella di sinistra; la parte del riquadro attivo è evidenziata",
- "551b5dda": "Questa finestra è la sessione “{name}”: Salva la aggiorna con le schede di questa finestra. Digita un altro nome per salvare una nuova sessione."
+ "551b5dda": "Questa finestra è la sessione “{name}”: Salva la aggiorna con le schede di questa finestra. Digita un altro nome per salvare una nuova sessione.",
+ "bb87f033": "Il file scelto non corrisponde al tipo di file selezionato.",
+ "0d5427f4": "I file di sola lettura non possono essere restituiti.",
+ "e3399ce8": "Il file è in uso da un altro programma.",
+ "b5cd6b62": "{name} non esiste. Vuoi crearlo?",
+ "9ac06b66": "Il nome del file non è valido. Non può contenere nessuno di questi caratteri: \\ / : * ? \" < > |.",
+ "a0ed428f": "Il nome del file è troppo lungo.",
+ "047b8381": "Impossibile creare il file.",
+ "45b612a0": "Impossibile creare il file. Assicurati di avere l'autorizzazione per scrivere in questa cartella.",
+ "8aa21fea": "La cartella in cui salvare non è stata trovata.",
+ "937a0476": "Mostra versioni precedenti",
+ "1a058cf0": "Nascondi cartelle",
+ "8327e8a6": "Sfoglia cartelle",
+ "cade5246": "Impossibile salvare qui. Scegli un'altra posizione."
 }

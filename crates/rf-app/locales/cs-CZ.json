@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Zobrazovat odznaky, které aplikace dávají na svá tlačítka na hlavním panelu",
  "85389958": "Počet nepřečtených zpráv v chatu se například zobrazí na jeho ikoně v Docku. Vyžaduje ikony oznamovací oblasti; aplikace, která již běžela, zobrazí odznak po restartu.",
  "9abb8662": "Karta s dvojitým panelem zobrazuje v názvu složky obou panelů, nejprve levého; část aktivního panelu je zvýrazněna",
- "551b5dda": "Toto okno je sada karet „{name}“: Uložit ji aktualizuje kartami tohoto okna. Chcete-li uložit novou sadu, zadejte jiný název."
+ "551b5dda": "Toto okno je sada karet „{name}“: Uložit ji aktualizuje kartami tohoto okna. Chcete-li uložit novou sadu, zadejte jiný název.",
+ "bb87f033": "Vybraný soubor neodpovídá zvolenému typu souboru.",
+ "0d5427f4": "Soubory jen pro čtení nelze vrátit.",
+ "e3399ce8": "Soubor používá jiný program.",
+ "b5cd6b62": "Soubor {name} neexistuje. Chcete ho vytvořit?",
+ "9ac06b66": "Název souboru není platný. Nesmí obsahovat žádný z těchto znaků: \\ / : * ? \" < > |.",
+ "a0ed428f": "Název souboru je příliš dlouhý.",
+ "047b8381": "Soubor se nepodařilo vytvořit.",
+ "45b612a0": "Soubor se nepodařilo vytvořit. Ujistěte se, že máte oprávnění zapisovat do této složky.",
+ "8aa21fea": "Složka pro uložení nebyla nalezena.",
+ "937a0476": "Zobrazit předchozí verze",
+ "1a058cf0": "Skrýt složky",
+ "8327e8a6": "Procházet složky",
+ "cade5246": "Sem nelze uložit. Zvolte prosím jiné umístění."
 }

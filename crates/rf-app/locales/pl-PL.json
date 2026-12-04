@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Pokaż plakietki, które aplikacje umieszczają na swoich przyciskach na pasku zadań",
  "85389958": "Na przykład liczba nieprzeczytanych wiadomości czatu pojawia się na jego ikonie w Docku. Wymaga ikon zasobnika; aplikacja, która już działała, pokaże plakietkę po ponownym uruchomieniu.",
  "9abb8662": "Karta z podwójnym widokiem pokazuje w tytule foldery obu paneli, najpierw lewego; część aktywnego panelu jest wyróżniona",
- "551b5dda": "To okno to sesja „{name}”: Zapisz aktualizuje ją kartami tego okna. Wpisz inną nazwę, aby zapisać nową sesję."
+ "551b5dda": "To okno to sesja „{name}”: Zapisz aktualizuje ją kartami tego okna. Wpisz inną nazwę, aby zapisać nową sesję.",
+ "bb87f033": "Wybrany plik nie pasuje do wybranego typu pliku.",
+ "0d5427f4": "Plików tylko do odczytu nie można zwrócić.",
+ "e3399ce8": "Plik jest używany przez inny program.",
+ "b5cd6b62": "Plik {name} nie istnieje. Czy chcesz go utworzyć?",
+ "9ac06b66": "Nazwa pliku jest nieprawidłowa. Nie może zawierać żadnego z tych znaków: \\ / : * ? \" < > |.",
+ "a0ed428f": "Nazwa pliku jest za długa.",
+ "047b8381": "Nie można utworzyć pliku.",
+ "45b612a0": "Nie można utworzyć pliku. Upewnij się, że masz uprawnienia do zapisu w tym folderze.",
+ "8aa21fea": "Nie znaleziono folderu do zapisania.",
+ "937a0476": "Pokaż poprzednie wersje",
+ "1a058cf0": "Ukryj foldery",
+ "8327e8a6": "Przeglądaj foldery",
+ "cade5246": "Nie można zapisać w tym miejscu. Wybierz inną lokalizację."
 }

@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Prikaži značke koje aplikacije stavljaju na svoje gumbe na programskoj traci",
  "85389958": "Broj nepročitanih poruka chata, na primjer, prikazuje se na njegovoj ikoni u Docku. Zahtijeva ikone programske trake; aplikacija koja je već radila prikazat će značku nakon ponovnog pokretanja.",
  "9abb8662": "Kartica s dvostrukim panelom u naslovu prikazuje mape oba panela, najprije lijevog; dio aktivnog panela je istaknut",
- "551b5dda": "Ovaj prozor je sesija „{name}”: Spremi je ažurira karticama ovog prozora. Upišite drugi naziv za spremanje nove sesije."
+ "551b5dda": "Ovaj prozor je sesija „{name}”: Spremi je ažurira karticama ovog prozora. Upišite drugi naziv za spremanje nove sesije.",
+ "bb87f033": "Odabrana datoteka ne odgovara odabranoj vrsti datoteke.",
+ "0d5427f4": "Datoteke samo za čitanje nije moguće vratiti.",
+ "e3399ce8": "Datoteku koristi drugi program.",
+ "b5cd6b62": "{name} ne postoji. Želite li je stvoriti?",
+ "9ac06b66": "Naziv datoteke nije valjan. Ne može sadržavati nijedan od ovih znakova: \\ / : * ? \" < > |.",
+ "a0ed428f": "Naziv datoteke je predugačak.",
+ "047b8381": "Datoteku nije bilo moguće stvoriti.",
+ "45b612a0": "Datoteku nije bilo moguće stvoriti. Provjerite imate li dopuštenje za pisanje u ovu mapu.",
+ "8aa21fea": "Mapa za spremanje nije pronađena.",
+ "937a0476": "Prikaži prethodne verzije",
+ "1a058cf0": "Sakrij mape",
+ "8327e8a6": "Pregledaj mape",
+ "cade5246": "Ovdje nije moguće spremiti. Odaberite drugu lokaciju."
 }

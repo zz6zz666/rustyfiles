@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Hinweisbadges von Apps auf ihren Taskleistenschaltflächen anzeigen",
  "85389958": "Die Zahl ungelesener Nachrichten eines Chats erscheint z. B. auf dessen Symbol im Dock. Erfordert die Infobereichssymbole; eine bereits laufende App zeigt ihr Badge nach einem Neustart.",
  "9abb8662": "Ein Tab mit geteilter Ansicht zeigt im Titel die Ordner beider Bereiche, links zuerst; der Teil des fokussierten Bereichs wird hervorgehoben",
- "551b5dda": "Dieses Fenster ist die Sitzung „{name}“: Speichern aktualisiert sie mit den Tabs dieses Fensters. Geben Sie einen anderen Namen ein, um eine neue Sitzung zu speichern."
+ "551b5dda": "Dieses Fenster ist die Sitzung „{name}“: Speichern aktualisiert sie mit den Tabs dieses Fensters. Geben Sie einen anderen Namen ein, um eine neue Sitzung zu speichern.",
+ "bb87f033": "Die ausgewählte Datei entspricht nicht dem ausgewählten Dateityp.",
+ "0d5427f4": "Schreibgeschützte Dateien können nicht zurückgegeben werden.",
+ "e3399ce8": "Die Datei wird von einem anderen Programm verwendet.",
+ "b5cd6b62": "{name} ist nicht vorhanden. Möchten Sie sie erstellen?",
+ "9ac06b66": "Der Dateiname ist ungültig. Er darf keines der folgenden Zeichen enthalten: \\ / : * ? \" < > |.",
+ "a0ed428f": "Der Dateiname ist zu lang.",
+ "047b8381": "Die Datei konnte nicht erstellt werden.",
+ "45b612a0": "Die Datei konnte nicht erstellt werden. Stellen Sie sicher, dass Sie die Berechtigung zum Schreiben in diesen Ordner haben.",
+ "8aa21fea": "Der Ordner zum Speichern wurde nicht gefunden.",
+ "937a0476": "Frühere Versionen anzeigen",
+ "1a058cf0": "Ordner ausblenden",
+ "8327e8a6": "Ordner durchsuchen",
+ "cade5246": "Hier kann nicht gespeichert werden. Bitte wählen Sie einen anderen Speicherort."
 }

@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Mostra les insígnies que les aplicacions posen als botons de la barra de tasques",
  "85389958": "El nombre de missatges sense llegir d’un xat, per exemple, es mostra a la seva icona al Dock. Necessita les icones de la safata; una aplicació que ja s’executava mostra la insígnia després de reiniciar-la.",
  "9abb8662": "Una pestanya de panell dual mostra al títol les carpetes dels dos panells, primer el de l’esquerra; la part del panell actiu es ressalta",
- "551b5dda": "Aquesta finestra és la sessió «{name}»: Desa l'actualitza amb les pestanyes d'aquesta finestra. Escriviu un altre nom per desar una sessió nova."
+ "551b5dda": "Aquesta finestra és la sessió «{name}»: Desa l'actualitza amb les pestanyes d'aquesta finestra. Escriviu un altre nom per desar una sessió nova.",
+ "bb87f033": "El fitxer seleccionat no coincideix amb el tipus de fitxer seleccionat.",
+ "0d5427f4": "Els fitxers de només lectura no es poden retornar.",
+ "e3399ce8": "El fitxer està en ús per un altre programa.",
+ "b5cd6b62": "{name} no existeix. Voleu crear-lo?",
+ "9ac06b66": "El nom del fitxer no és vàlid. No pot contenir cap d'aquests caràcters: \\ / : * ? \" < > |.",
+ "a0ed428f": "El nom del fitxer és massa llarg.",
+ "047b8381": "No s'ha pogut crear el fitxer.",
+ "45b612a0": "No s'ha pogut crear el fitxer. Assegureu-vos que teniu permís per escriure en aquesta carpeta.",
+ "8aa21fea": "No s'ha trobat la carpeta on desar.",
+ "937a0476": "Mostra les versions anteriors",
+ "1a058cf0": "Amaga les carpetes",
+ "8327e8a6": "Navega per les carpetes",
+ "cade5246": "No es pot desar aquí. Trieu una altra ubicació."
 }

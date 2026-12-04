@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Vis de badges, apps sætter på deres knapper på proceslinjen",
  "85389958": "En chats antal ulæste vises f.eks. på dens ikon i Dock. Kræver bakkeikonerne; en app, der allerede kørte, viser sit badge efter genstart.",
  "9abb8662": "En fane med dobbelt rude viser begge ruders mapper i titlen, venstre rude først; den aktive rudes del fremhæves",
- "551b5dda": "Dette vindue er sessionen “{name}”: Gem opdaterer den med dette vindues faner. Skriv et andet navn for at gemme en ny session."
+ "551b5dda": "Dette vindue er sessionen “{name}”: Gem opdaterer den med dette vindues faner. Skriv et andet navn for at gemme en ny session.",
+ "bb87f033": "Den valgte fil svarer ikke til den valgte filtype.",
+ "0d5427f4": "Skrivebeskyttede filer kan ikke returneres.",
+ "e3399ce8": "Filen bruges af et andet program.",
+ "b5cd6b62": "{name} findes ikke. Vil du oprette den?",
+ "9ac06b66": "Filnavnet er ugyldigt. Det må ikke indeholde nogen af disse tegn: \\ / : * ? \" < > |.",
+ "a0ed428f": "Filnavnet er for langt.",
+ "047b8381": "Filen kunne ikke oprettes.",
+ "45b612a0": "Filen kunne ikke oprettes. Sørg for, at du har tilladelse til at skrive i denne mappe.",
+ "8aa21fea": "Mappen, der skal gemmes i, blev ikke fundet.",
+ "937a0476": "Vis tidligere versioner",
+ "1a058cf0": "Skjul mapper",
+ "8327e8a6": "Gennemse mapper",
+ "cade5246": "Kan ikke gemme her. Vælg en anden placering."
 }

@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Show the badges apps put on their taskbar buttons",
  "85389958": "A chat's unread count, for example, shows on its icon in the dock. Needs the tray icons; an app that was already running shows its badge after it is restarted.",
  "9abb8662": "A dual-pane tab shows both panes' folders in its title, left pane first; the focused pane's part is highlighted",
- "551b5dda": "This window is the session “{name}”: Save updates it with this window's tabs. Type another name to save a new session."
+ "551b5dda": "This window is the session “{name}”: Save updates it with this window's tabs. Type another name to save a new session.",
+ "bb87f033": "The chosen file does not match the selected file type.",
+ "0d5427f4": "Read-only files cannot be returned.",
+ "e3399ce8": "The file is in use by another program.",
+ "b5cd6b62": "{name} does not exist. Do you want to create it?",
+ "9ac06b66": "The file name is not valid. It can't contain any of these characters: \\ / : * ? \" < > |.",
+ "a0ed428f": "The file name is too long.",
+ "047b8381": "The file could not be created.",
+ "45b612a0": "The file could not be created. Make sure you have permission to write to this folder.",
+ "8aa21fea": "The folder to save in was not found.",
+ "937a0476": "Show previous versions",
+ "1a058cf0": "Hide folders",
+ "8327e8a6": "Browse folders",
+ "cade5246": "Cannot save here. Please choose another location."
 }

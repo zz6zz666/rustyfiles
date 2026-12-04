@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Tampilkan lencana yang dipasang aplikasi pada tombol bilah tugasnya",
  "85389958": "Jumlah pesan belum dibaca dari sebuah obrolan, misalnya, muncul pada ikonnya di Dock. Memerlukan ikon baki; aplikasi yang sudah berjalan menampilkan lencananya setelah dimulai ulang.",
  "9abb8662": "Tab panel ganda menampilkan folder kedua panel di judulnya, panel kiri lebih dulu; bagian panel yang aktif disorot",
- "551b5dda": "Jendela ini adalah sesi “{name}”: Simpan memperbaruinya dengan tab di jendela ini. Ketik nama lain untuk menyimpan sesi baru."
+ "551b5dda": "Jendela ini adalah sesi “{name}”: Simpan memperbaruinya dengan tab di jendela ini. Ketik nama lain untuk menyimpan sesi baru.",
+ "bb87f033": "File yang dipilih tidak cocok dengan jenis file yang dipilih.",
+ "0d5427f4": "File hanya-baca tidak dapat dikembalikan.",
+ "e3399ce8": "File sedang digunakan oleh program lain.",
+ "b5cd6b62": "{name} tidak ada. Apakah Anda ingin membuatnya?",
+ "9ac06b66": "Nama file tidak valid. Nama tidak boleh berisi salah satu karakter berikut: \\ / : * ? \" < > |.",
+ "a0ed428f": "Nama file terlalu panjang.",
+ "047b8381": "File tidak dapat dibuat.",
+ "45b612a0": "File tidak dapat dibuat. Pastikan Anda memiliki izin untuk menulis ke folder ini.",
+ "8aa21fea": "Folder untuk menyimpan tidak ditemukan.",
+ "937a0476": "Tampilkan versi sebelumnya",
+ "1a058cf0": "Sembunyikan folder",
+ "8327e8a6": "Jelajahi folder",
+ "cade5246": "Tidak dapat menyimpan di sini. Pilih lokasi lain."
 }

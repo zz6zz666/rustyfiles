@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Visa de märken som appar sätter på sina knappar i aktivitetsfältet",
  "85389958": "Antalet olästa i en chatt visas till exempel på dess ikon i Dock. Kräver systemfältsikonerna; en app som redan körde visar sitt märke efter omstart.",
  "9abb8662": "En flik med dubbel panel visar båda panelernas mappar i titeln, vänster panel först; den aktiva panelens del markeras",
- "551b5dda": "Det här fönstret är sessionen ”{name}”: Spara uppdaterar den med fönstrets flikar. Skriv ett annat namn för att spara en ny session."
+ "551b5dda": "Det här fönstret är sessionen ”{name}”: Spara uppdaterar den med fönstrets flikar. Skriv ett annat namn för att spara en ny session.",
+ "bb87f033": "Den valda filen matchar inte den valda filtypen.",
+ "0d5427f4": "Skrivskyddade filer kan inte returneras.",
+ "e3399ce8": "Filen används av ett annat program.",
+ "b5cd6b62": "{name} finns inte. Vill du skapa den?",
+ "9ac06b66": "Filnamnet är ogiltigt. Det får inte innehålla något av följande tecken: \\ / : * ? \" < > |.",
+ "a0ed428f": "Filnamnet är för långt.",
+ "047b8381": "Filen kunde inte skapas.",
+ "45b612a0": "Filen kunde inte skapas. Kontrollera att du har behörighet att skriva i den här mappen.",
+ "8aa21fea": "Mappen att spara i hittades inte.",
+ "937a0476": "Visa tidigare versioner",
+ "1a058cf0": "Dölj mappar",
+ "8327e8a6": "Bläddra bland mappar",
+ "cade5246": "Det går inte att spara här. Välj en annan plats."
 }

@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Mostrar os selos que os aplicativos colocam nos botões da barra de tarefas",
  "85389958": "A contagem de mensagens não lidas de um chat, por exemplo, aparece no ícone dele no Dock. Requer os ícones da bandeja; um aplicativo que já estava em execução mostra o selo após ser reiniciado.",
  "9abb8662": "Uma guia de painel duplo mostra no título as pastas dos dois painéis, o esquerdo primeiro; a parte do painel ativo fica destacada",
- "551b5dda": "Esta janela é a sessão “{name}”: Salvar a atualiza com as abas desta janela. Digite outro nome para salvar uma nova sessão."
+ "551b5dda": "Esta janela é a sessão “{name}”: Salvar a atualiza com as abas desta janela. Digite outro nome para salvar uma nova sessão.",
+ "bb87f033": "O arquivo escolhido não corresponde ao tipo de arquivo selecionado.",
+ "0d5427f4": "Arquivos somente leitura não podem ser retornados.",
+ "e3399ce8": "O arquivo está em uso por outro programa.",
+ "b5cd6b62": "{name} não existe. Deseja criá-lo?",
+ "9ac06b66": "O nome do arquivo não é válido. Ele não pode conter nenhum destes caracteres: \\ / : * ? \" < > |.",
+ "a0ed428f": "O nome do arquivo é muito longo.",
+ "047b8381": "Não foi possível criar o arquivo.",
+ "45b612a0": "Não foi possível criar o arquivo. Verifique se você tem permissão para gravar nesta pasta.",
+ "8aa21fea": "A pasta para salvar não foi encontrada.",
+ "937a0476": "Mostrar versões anteriores",
+ "1a058cf0": "Ocultar pastas",
+ "8327e8a6": "Procurar pastas",
+ "cade5246": "Não é possível salvar aqui. Escolha outro local."
 }

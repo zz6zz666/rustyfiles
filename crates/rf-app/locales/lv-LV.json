@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Rādīt nozīmītes, ko lietotnes liek uz saviem uzdevumjoslas pogām",
  "85389958": "Piemēram, tērzēšanas nelasīto ziņojumu skaits tiek rādīts tās ikonā Dock. Nepieciešamas paziņojumu apgabala ikonas; lietotne, kas jau darbojās, nozīmīti parāda pēc atkārtotas palaišanas.",
  "9abb8662": "Dubultpaneļa cilne nosaukumā rāda abu paneļu mapes, vispirms kreiso; aktīvā paneļa daļa ir izcelta",
- "551b5dda": "Šis logs ir sesija “{name}”: Saglabāt to atjaunina ar šī loga cilnēm. Lai saglabātu jaunu sesiju, ierakstiet citu nosaukumu."
+ "551b5dda": "Šis logs ir sesija “{name}”: Saglabāt to atjaunina ar šī loga cilnēm. Lai saglabātu jaunu sesiju, ierakstiet citu nosaukumu.",
+ "bb87f033": "Atlasītā datne neatbilst atlasītajam datnes tipam.",
+ "0d5427f4": "Tikai lasāmas datnes nevar atgriezt.",
+ "e3399ce8": "Datni izmanto cita programma.",
+ "b5cd6b62": "Datne {name} neeksistē. Vai vēlaties to izveidot?",
+ "9ac06b66": "Datnes nosaukums nav derīgs. Tajā nedrīkst būt neviena no šīm rakstzīmēm: \\ / : * ? \" < > |.",
+ "a0ed428f": "Datnes nosaukums ir pārāk garš.",
+ "047b8381": "Datni neizdevās izveidot.",
+ "45b612a0": "Datni neizdevās izveidot. Pārliecinieties, vai jums ir atļauja rakstīt šajā mapē.",
+ "8aa21fea": "Mapē saglabāšanai nav atrasta.",
+ "937a0476": "Rādīt iepriekšējās versijas",
+ "1a058cf0": "Slēpt mapes",
+ "8327e8a6": "Pārlūkot mapes",
+ "cade5246": "Šeit nevar saglabāt. Lūdzu, izvēlieties citu vietu."
 }

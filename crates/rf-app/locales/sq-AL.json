@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Shfaq shenjat që aplikacionet vendosin te butonat e tyre në shiritin e detyrave",
  "85389958": "Numri i mesazheve të palexuara të një bisede, për shembull, shfaqet te ikona e saj në Dock. Kërkon ikonat e tabakasë; një aplikacion që ishte tashmë në punë e shfaq shenjën pas rinisjes.",
  "9abb8662": "Një skedë me panel të dyfishtë shfaq në titull dosjet e të dy paneleve, së pari të majtin; pjesa e panelit aktiv theksohet",
- "551b5dda": "Kjo dritare është sesioni “{name}”: Ruaj e përditëson me skedat e kësaj dritareje. Shkruani një emër tjetër për të ruajtur një sesion të ri."
+ "551b5dda": "Kjo dritare është sesioni “{name}”: Ruaj e përditëson me skedat e kësaj dritareje. Shkruani një emër tjetër për të ruajtur një sesion të ri.",
+ "bb87f033": "Skedari i zgjedhur nuk përputhet me llojin e skedarit të zgjedhur.",
+ "0d5427f4": "Skedarët vetëm për lexim nuk mund të kthehen.",
+ "e3399ce8": "Skedari po përdoret nga një program tjetër.",
+ "b5cd6b62": "{name} nuk ekziston. Dëshironi ta krijoni?",
+ "9ac06b66": "Emri i skedarit nuk është i vlefshëm. Ai nuk mund të përmbajë asnjë nga këto karaktere: \\ / : * ? \" < > |.",
+ "a0ed428f": "Emri i skedarit është shumë i gjatë.",
+ "047b8381": "Skedari nuk mund të krijohej.",
+ "45b612a0": "Skedari nuk mund të krijohej. Sigurohuni që keni leje për të shkruar në këtë dosje.",
+ "8aa21fea": "Dosja për të ruajtur nuk u gjet.",
+ "937a0476": "Shfaq versionet e mëparshme",
+ "1a058cf0": "Fshih dosjet",
+ "8327e8a6": "Shfleto dosjet",
+ "cade5246": "Nuk mund të ruhet këtu. Ju lutemi zgjidhni një vendndodhje tjetër."
 }

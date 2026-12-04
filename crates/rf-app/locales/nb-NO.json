@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Vis merkene apper setter på knappene sine på oppgavelinjen",
  "85389958": "Antall uleste i en chat vises for eksempel på ikonet i Dock. Krever systemfeltikonene; en app som allerede kjørte, viser merket etter omstart.",
  "9abb8662": "En fane med to ruter viser begge ruters mapper i tittelen, venstre rute først; delen for den aktive ruten utheves",
- "551b5dda": "Dette vinduet er økten «{name}»: Lagre oppdaterer den med fanene i dette vinduet. Skriv et annet navn for å lagre en ny økt."
+ "551b5dda": "Dette vinduet er økten «{name}»: Lagre oppdaterer den med fanene i dette vinduet. Skriv et annet navn for å lagre en ny økt.",
+ "bb87f033": "Den valgte filen samsvarer ikke med den valgte filtypen.",
+ "0d5427f4": "Skrivebeskyttede filer kan ikke returneres.",
+ "e3399ce8": "Filen brukes av et annet program.",
+ "b5cd6b62": "{name} finnes ikke. Vil du opprette den?",
+ "9ac06b66": "Filnavnet er ugyldig. Det kan ikke inneholde noen av disse tegnene: \\ / : * ? \" < > |.",
+ "a0ed428f": "Filnavnet er for langt.",
+ "047b8381": "Filen kunne ikke opprettes.",
+ "45b612a0": "Filen kunne ikke opprettes. Kontroller at du har tillatelse til å skrive i denne mappen.",
+ "8aa21fea": "Mappen som skal lagres i, ble ikke funnet.",
+ "937a0476": "Vis tidligere versjoner",
+ "1a058cf0": "Skjul mapper",
+ "8327e8a6": "Bla gjennom mapper",
+ "cade5246": "Kan ikke lagre her. Velg en annen plassering."
 }

@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Afficher les badges que les applications placent sur leurs boutons de la barre des tâches",
  "85389958": "Le nombre de messages non lus d’une discussion, par exemple, s’affiche sur son icône dans le Dock. Nécessite les icônes de la zone de notification ; une application déjà ouverte affiche son badge après son redémarrage.",
  "9abb8662": "Un onglet à double panneau affiche dans son titre les dossiers des deux panneaux, celui de gauche en premier ; la partie du panneau actif est mise en évidence",
- "551b5dda": "Cette fenêtre est la session « {name} » : Enregistrer la met à jour avec les onglets de cette fenêtre. Saisissez un autre nom pour enregistrer une nouvelle session."
+ "551b5dda": "Cette fenêtre est la session « {name} » : Enregistrer la met à jour avec les onglets de cette fenêtre. Saisissez un autre nom pour enregistrer une nouvelle session.",
+ "bb87f033": "Le fichier choisi ne correspond pas au type de fichier sélectionné.",
+ "0d5427f4": "Les fichiers en lecture seule ne peuvent pas être renvoyés.",
+ "e3399ce8": "Le fichier est utilisé par un autre programme.",
+ "b5cd6b62": "{name} n'existe pas. Voulez-vous le créer ?",
+ "9ac06b66": "Le nom de fichier n'est pas valide. Il ne peut pas contenir l'un de ces caractères : \\ / : * ? \" < > |.",
+ "a0ed428f": "Le nom de fichier est trop long.",
+ "047b8381": "Le fichier n'a pas pu être créé.",
+ "45b612a0": "Le fichier n'a pas pu être créé. Vérifiez que vous avez l'autorisation d'écrire dans ce dossier.",
+ "8aa21fea": "Le dossier d'enregistrement est introuvable.",
+ "937a0476": "Afficher les versions précédentes",
+ "1a058cf0": "Masquer les dossiers",
+ "8327e8a6": "Parcourir les dossiers",
+ "cade5246": "Impossible d'enregistrer ici. Veuillez choisir un autre emplacement."
 }

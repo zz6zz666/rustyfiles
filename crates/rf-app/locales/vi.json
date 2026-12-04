@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Hiện huy hiệu mà ứng dụng đặt trên nút thanh tác vụ của chúng",
  "85389958": "Ví dụ, số tin nhắn chưa đọc của một cuộc trò chuyện hiện trên biểu tượng của nó trong Dock. Cần biểu tượng khay; ứng dụng đã chạy từ trước sẽ hiện huy hiệu sau khi khởi động lại.",
  "9abb8662": "Tab hai ngăn hiển thị thư mục của cả hai ngăn trong tiêu đề, ngăn trái trước; phần của ngăn đang chọn được làm nổi bật",
- "551b5dda": "Cửa sổ này là phiên “{name}”: Lưu sẽ cập nhật phiên bằng các tab của cửa sổ này. Nhập tên khác để lưu một phiên mới."
+ "551b5dda": "Cửa sổ này là phiên “{name}”: Lưu sẽ cập nhật phiên bằng các tab của cửa sổ này. Nhập tên khác để lưu một phiên mới.",
+ "bb87f033": "Tệp đã chọn không khớp với loại tệp đã chọn.",
+ "0d5427f4": "Không thể trả lại tệp chỉ đọc.",
+ "e3399ce8": "Tệp đang được một chương trình khác sử dụng.",
+ "b5cd6b62": "{name} không tồn tại. Bạn có muốn tạo tệp này không?",
+ "9ac06b66": "Tên tệp không hợp lệ. Tên tệp không được chứa bất kỳ ký tự nào sau đây: \\ / : * ? \" < > |.",
+ "a0ed428f": "Tên tệp quá dài.",
+ "047b8381": "Không thể tạo tệp.",
+ "45b612a0": "Không thể tạo tệp. Hãy đảm bảo bạn có quyền ghi vào thư mục này.",
+ "8aa21fea": "Không tìm thấy thư mục để lưu.",
+ "937a0476": "Hiển thị các phiên bản trước",
+ "1a058cf0": "Ẩn thư mục",
+ "8327e8a6": "Duyệt thư mục",
+ "cade5246": "Không thể lưu tại đây. Vui lòng chọn vị trí khác."
 }

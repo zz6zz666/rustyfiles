@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Mostrar las insignias que las aplicaciones ponen en sus botones de la barra de tareas",
  "85389958": "El número de mensajes sin leer de un chat, por ejemplo, aparece en su ícono en el Dock. Requiere los íconos de la bandeja; una aplicación que ya estaba abierta muestra su insignia después de reiniciarla.",
  "9abb8662": "Una pestaña de panel dual muestra en su título las carpetas de ambos paneles, primero el izquierdo; la parte del panel activo se resalta",
- "551b5dda": "Esta ventana es la sesión «{name}»: Guardar la actualiza con las pestañas de esta ventana. Escribe otro nombre para guardar una sesión nueva."
+ "551b5dda": "Esta ventana es la sesión «{name}»: Guardar la actualiza con las pestañas de esta ventana. Escribe otro nombre para guardar una sesión nueva.",
+ "bb87f033": "El archivo elegido no coincide con el tipo de archivo seleccionado.",
+ "0d5427f4": "No se pueden devolver los archivos de solo lectura.",
+ "e3399ce8": "El archivo está en uso por otro programa.",
+ "b5cd6b62": "{name} no existe. ¿Quieres crearlo?",
+ "9ac06b66": "El nombre del archivo no es válido. No puede contener ninguno de estos caracteres: \\ / : * ? \" < > |.",
+ "a0ed428f": "El nombre del archivo es demasiado largo.",
+ "047b8381": "No se pudo crear el archivo.",
+ "45b612a0": "No se pudo crear el archivo. Asegúrate de que tienes permiso para escribir en esta carpeta.",
+ "8aa21fea": "No se encontró la carpeta donde guardar.",
+ "937a0476": "Mostrar versiones anteriores",
+ "1a058cf0": "Ocultar carpetas",
+ "8327e8a6": "Examinar carpetas",
+ "cade5246": "No se puede guardar aquí. Elige otra ubicación."
 }

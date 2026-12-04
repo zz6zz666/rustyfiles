@@ -2519,5 +2519,18 @@
  "7cf1d9e4": "Az alkalmazások által a tálcagombokra tett jelvények megjelenítése",
  "85389958": "Egy csevegés olvasatlan üzeneteinek száma például megjelenik az ikonján a Dockban. A tálcaikonok szükségesek hozzá; egy már futó alkalmazás az újraindítása után mutatja a jelvényét.",
  "9abb8662": "Az osztott paneles lap a címében mindkét panel mappáját mutatja, elöl a bal oldalit; az aktív panel része ki van emelve",
- "551b5dda": "Ez az ablak a(z) „{name}” munkamenet: a Mentés frissíti az ablak lapjaival. Új munkamenet mentéséhez írjon be másik nevet."
+ "551b5dda": "Ez az ablak a(z) „{name}” munkamenet: a Mentés frissíti az ablak lapjaival. Új munkamenet mentéséhez írjon be másik nevet.",
+ "bb87f033": "A kiválasztott fájl nem felel meg a kiválasztott fájltípusnak.",
+ "0d5427f4": "Az írásvédett fájlok nem adhatók vissza.",
+ "e3399ce8": "A fájlt egy másik program használja.",
+ "b5cd6b62": "A(z) {name} nem létezik. Szeretné létrehozni?",
+ "9ac06b66": "A fájlnév érvénytelen. Nem tartalmazhatja a következő karakterek egyikét sem: \\ / : * ? \" < > |.",
+ "a0ed428f": "A fájlnév túl hosszú.",
+ "047b8381": "A fájlt nem sikerült létrehozni.",
+ "45b612a0": "A fájlt nem sikerült létrehozni. Győződjön meg róla, hogy rendelkezik írási engedéllyel ebben a mappában.",
+ "8aa21fea": "A mentési mappa nem található.",
+ "937a0476": "Előző verziók megjelenítése",
+ "1a058cf0": "Mappák elrejtése",
+ "8327e8a6": "Mappák tallózása",
+ "cade5246": "Ide nem menthető. Válasszon másik helyet."
 }
