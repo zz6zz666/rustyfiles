@@ -2543,5 +2543,18 @@
  "82ae79d8": "Printo",
  "905d8cd9": "një rrjedhë e papërpunuar videoje {codec}: nuk ka kontejner, ndaj nuk mund të luhet",
  "0f220cd4": "Shiriti i ikonave të panelit anësor",
- "4502c7f3": "Kur është aktive, e palos panelin anësor në një shirit të ngushtë ikonash që hapet kur kalon mbi të. Mund ta tërheqësh edhe skajin e tij për ta ndërruar."
+ "4502c7f3": "Kur është aktive, e palos panelin anësor në një shirit të ngushtë ikonash që hapet kur kalon mbi të. Mund ta tërheqësh edhe skajin e tij për ta ndërruar.",
+ "bb87f033": "Skedari i zgjedhur nuk përputhet me llojin e skedarit të zgjedhur.",
+ "0d5427f4": "Skedarët vetëm për lexim nuk mund të kthehen.",
+ "e3399ce8": "Skedari po përdoret nga një program tjetër.",
+ "b5cd6b62": "{name} nuk ekziston. Dëshironi ta krijoni?",
+ "9ac06b66": "Emri i skedarit nuk është i vlefshëm. Ai nuk mund të përmbajë asnjë nga këto karaktere: \\ / : * ? \" < > |.",
+ "a0ed428f": "Emri i skedarit është shumë i gjatë.",
+ "047b8381": "Skedari nuk mund të krijohej.",
+ "45b612a0": "Skedari nuk mund të krijohej. Sigurohuni që keni leje për të shkruar në këtë dosje.",
+ "8aa21fea": "Dosja për të ruajtur nuk u gjet.",
+ "937a0476": "Shfaq versionet e mëparshme",
+ "1a058cf0": "Fshih dosjet",
+ "8327e8a6": "Shfleto dosjet",
+ "cade5246": "Nuk mund të ruhet këtu. Ju lutemi zgjidhni një vendndodhje tjetër."
 }

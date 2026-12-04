@@ -2543,5 +2543,18 @@
  "82ae79d8": "Drukuj",
  "905d8cd9": "surowy strumień wideo {codec}: nie ma kontenera, więc nie można go odtworzyć",
  "0f220cd4": "Pasek ikon paska bocznego",
- "4502c7f3": "Po włączeniu zwija pasek boczny do wąskiego paska ikon, który wysuwa się po najechaniu kursorem. Można też przeciągnąć jego krawędź, aby przełączać."
+ "4502c7f3": "Po włączeniu zwija pasek boczny do wąskiego paska ikon, który wysuwa się po najechaniu kursorem. Można też przeciągnąć jego krawędź, aby przełączać.",
+ "bb87f033": "Wybrany plik nie pasuje do wybranego typu pliku.",
+ "0d5427f4": "Plików tylko do odczytu nie można zwrócić.",
+ "e3399ce8": "Plik jest używany przez inny program.",
+ "b5cd6b62": "Plik {name} nie istnieje. Czy chcesz go utworzyć?",
+ "9ac06b66": "Nazwa pliku jest nieprawidłowa. Nie może zawierać żadnego z tych znaków: \\ / : * ? \" < > |.",
+ "a0ed428f": "Nazwa pliku jest za długa.",
+ "047b8381": "Nie można utworzyć pliku.",
+ "45b612a0": "Nie można utworzyć pliku. Upewnij się, że masz uprawnienia do zapisu w tym folderze.",
+ "8aa21fea": "Nie znaleziono folderu do zapisania.",
+ "937a0476": "Pokaż poprzednie wersje",
+ "1a058cf0": "Ukryj foldery",
+ "8327e8a6": "Przeglądaj foldery",
+ "cade5246": "Nie można zapisać w tym miejscu. Wybierz inną lokalizację."
 }

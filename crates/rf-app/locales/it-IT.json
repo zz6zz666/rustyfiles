@@ -2543,5 +2543,18 @@
  "82ae79d8": "Stampa",
  "905d8cd9": "un flusso video {codec} grezzo: non ha contenitore, quindi non può essere riprodotto",
  "0f220cd4": "Barra laterale a icone",
- "4502c7f3": "Se attivo, riduce la barra laterale a una stretta barra di icone che scorre fuori al passaggio del mouse. Puoi anche trascinare il suo bordo per passare da una modalità all'altra."
+ "4502c7f3": "Se attivo, riduce la barra laterale a una stretta barra di icone che scorre fuori al passaggio del mouse. Puoi anche trascinare il suo bordo per passare da una modalità all'altra.",
+ "bb87f033": "Il file scelto non corrisponde al tipo di file selezionato.",
+ "0d5427f4": "I file di sola lettura non possono essere restituiti.",
+ "e3399ce8": "Il file è in uso da un altro programma.",
+ "b5cd6b62": "{name} non esiste. Vuoi crearlo?",
+ "9ac06b66": "Il nome del file non è valido. Non può contenere nessuno di questi caratteri: \\ / : * ? \" < > |.",
+ "a0ed428f": "Il nome del file è troppo lungo.",
+ "047b8381": "Impossibile creare il file.",
+ "45b612a0": "Impossibile creare il file. Assicurati di avere l'autorizzazione per scrivere in questa cartella.",
+ "8aa21fea": "La cartella in cui salvare non è stata trovata.",
+ "937a0476": "Mostra versioni precedenti",
+ "1a058cf0": "Nascondi cartelle",
+ "8327e8a6": "Sfoglia cartelle",
+ "cade5246": "Impossibile salvare qui. Scegli un'altra posizione."
 }

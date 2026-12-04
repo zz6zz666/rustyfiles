@@ -31,12 +31,38 @@ const PAGE: usize = 8;
 pub struct Choice {
     pub label: SharedString,
     pub selected: bool,
+    /// A leading icon, as the shell's own menu has for "Show previous versions".
+    pub icon: Option<L>,
+    /// A line above this choice, separating it from the app's own items.
+    pub divider_before: bool,
     pub run: Rc<dyn Fn(&mut Window, &mut App)>,
 }
 
 impl Choice {
-    pub fn new(label: impl Into<SharedString>, selected: bool, run: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        Self { label: label.into(), selected, run: Rc::new(run) }
+    pub fn new(
+        label: impl Into<SharedString>,
+        selected: bool,
+        run: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        Self {
+            label: label.into(),
+            selected,
+            icon: None,
+            divider_before: false,
+            run: Rc::new(run),
+        }
+    }
+
+    /// A leading icon in the choice's row.
+    pub fn with_icon(mut self, icon: L) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// A divider line above this choice (Windows puts one before its previous-versions item).
+    pub fn with_divider(mut self) -> Self {
+        self.divider_before = true;
+        self
     }
 }
 
@@ -57,30 +83,155 @@ pub fn select_box(id: impl Into<SharedString>, p: &Palette, label: impl Into<Sha
 
 /// [`select_box`] at a given height (to line up with other controls in a row).
 pub fn select_box_h(id: impl Into<SharedString>, p: &Palette, label: impl Into<SharedString>, height: f32, choices: impl Fn(&App) -> Vec<Choice> + 'static) -> AnyElement {
-    field(id, p, label, height, false, choices)
+    field(id, p, label, height, false, false, None, choices)
 }
 
 /// [`select_box_h`] as wide as the box it is put in, for a column of a row that has a width of its own. The field's usual smallest
 /// width ([`MIN_W`]) is wider than a narrow column: there the field stood out of its column and over what was beside it (issue 12, a
 /// user's picture of the rule editor: "Extension" lay over "is one of").
 pub fn select_box_fill(id: impl Into<SharedString>, p: &Palette, label: impl Into<SharedString>, height: f32, choices: impl Fn(&App) -> Vec<Choice> + 'static) -> AnyElement {
-    field(id, p, label, height, true, choices)
+    field(id, p, label, height, true, false, None, choices)
+}
+
+/// A menu button (Windows' `AddMenu`: no field border or background, just the label and a down
+/// chevron) with a [`KeyOpener`], so Space / Enter (or an arrow) on the control opens the same
+/// list a click does. It is told each time its popup is about to open (the Open dialog's
+/// `IFileDialogControlEvents::OnControlActivating` for an `AddMenu` control; Windows' own dialog
+/// raises it when the menu opens, before the picked item's event).
+pub fn select_box_plain_activating_keyed(
+    id: impl Into<SharedString>,
+    p: &Palette,
+    label: impl Into<SharedString>,
+    height: f32,
+    activating: impl Fn(&mut Window, &mut App) + 'static,
+    choices: impl Fn(&App) -> Vec<Choice> + 'static,
+) -> (AnyElement, KeyOpener) {
+    let (el, opener) = field_with_opener(id, p, label, height, true, true, Some(Rc::new(activating)), choices, true);
+    (el, opener.expect("a keyed field has an opener"))
+}
+
+/// [`select_box_fill_activating`] with a [`KeyOpener`] (an `EnableOpenDropDown` drop-down).
+pub fn select_box_fill_activating_keyed(
+    id: impl Into<SharedString>,
+    p: &Palette,
+    label: impl Into<SharedString>,
+    height: f32,
+    activating: impl Fn(&mut Window, &mut App) + 'static,
+    choices: impl Fn(&App) -> Vec<Choice> + 'static,
+) -> (AnyElement, KeyOpener) {
+    let (el, opener) = field_with_opener(id, p, label, height, true, false, Some(Rc::new(activating)), choices, true);
+    (el, opener.expect("a keyed field has an opener"))
+}
+
+/// [`select_box_fill`] with a [`KeyOpener`] (the Open dialog's combo box: Space / Enter opens
+/// its list from the keyboard, while the arrows still change the choice in the field).
+pub fn select_box_fill_keyed(
+    id: impl Into<SharedString>,
+    p: &Palette,
+    label: impl Into<SharedString>,
+    height: f32,
+    choices: impl Fn(&App) -> Vec<Choice> + 'static,
+) -> (AnyElement, KeyOpener) {
+    let (el, opener) = field_with_opener(id, p, label, height, true, false, None, choices, true);
+    (el, opener.expect("a keyed field has an opener"))
+}
+
+/// The list of a field, ready to be opened from the keyboard: the dialog keeps the one its control
+/// was last drawn with. (The popup is a window of its own; opening it from a key is the same call
+/// a click makes, with the field's last drawn bounds.)
+#[derive(Clone)]
+pub struct KeyOpener {
+    open: Rc<dyn Fn(&mut Window, &mut App)>,
+}
+
+impl KeyOpener {
+    pub fn open(&self, window: &mut Window, cx: &mut App) {
+        (self.open)(window, cx);
+    }
+}
+
+/// A [`KeyOpener`] for a field the caller draws itself (the Open / Save button's split
+/// drop-down): `bounds` is kept current by the caller's canvas, and the list opens under it.
+pub(crate) fn opener_for(
+    id: impl Into<SharedString>,
+    bounds: Rc<Cell<Bounds<Pixels>>>,
+    activating: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
+    choices: impl Fn(&App) -> Vec<Choice> + 'static,
+) -> KeyOpener {
+    let key: SharedString = id.into();
+    let choices: Rc<dyn Fn(&App) -> Vec<Choice>> = Rc::new(choices);
+    KeyOpener {
+        open: Rc::new(move |window: &mut Window, cx: &mut App| {
+            if let Some(activating) = activating.as_ref() {
+                activating(window, cx);
+            }
+            open(key.clone(), bounds.get(), choices(cx), window, cx);
+        }),
+    }
+}
+
+/// [`opener_for`] for a list that never gets a search box: the Open / Save dialog's name combo
+/// lists up to 20 remembered names, and Windows' own list has no search field over it.
+pub(crate) fn opener_for_no_search(
+    id: impl Into<SharedString>,
+    bounds: Rc<Cell<Bounds<Pixels>>>,
+    activating: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
+    choices: impl Fn(&App) -> Vec<Choice> + 'static,
+) -> KeyOpener {
+    let key: SharedString = id.into();
+    let choices: Rc<dyn Fn(&App) -> Vec<Choice>> = Rc::new(choices);
+    KeyOpener {
+        open: Rc::new(move |window: &mut Window, cx: &mut App| {
+            if let Some(activating) = activating.as_ref() {
+                activating(window, cx);
+            }
+            open_with_search(key.clone(), bounds.get(), choices(cx), window, cx, false);
+        }),
+    }
 }
 
 /// The smallest and the largest width of a field that sizes itself.
 pub const MIN_W: f32 = 180.0;
 const MAX_W: f32 = 320.0;
 
-fn field(id: impl Into<SharedString>, p: &Palette, label: impl Into<SharedString>, height: f32, fill: bool, choices: impl Fn(&App) -> Vec<Choice> + 'static) -> AnyElement {
+fn field(
+    id: impl Into<SharedString>,
+    p: &Palette,
+    label: impl Into<SharedString>,
+    height: f32,
+    fill: bool,
+    plain: bool,
+    activating: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
+    choices: impl Fn(&App) -> Vec<Choice> + 'static,
+) -> AnyElement {
+    field_with_opener(id, p, label, height, fill, plain, activating, choices, false).0
+}
+
+#[allow(clippy::too_many_arguments)]
+fn field_with_opener(
+    id: impl Into<SharedString>,
+    p: &Palette,
+    label: impl Into<SharedString>,
+    height: f32,
+    fill: bool,
+    plain: bool,
+    activating: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
+    choices: impl Fn(&App) -> Vec<Choice> + 'static,
+    keyed: bool,
+) -> (AnyElement, Option<KeyOpener>) {
     let key: SharedString = id.into();
     let bounds = Rc::new(Cell::new(Bounds::<Pixels>::default()));
     let seen = bounds.clone();
+    let choices: Rc<dyn Fn(&App) -> Vec<Choice>> = Rc::new(choices);
     let base = h_flex().id(ElementId::Name(key.clone())).relative().h(px(height)).gap_2().items_center().text_sm().cursor_pointer()
         // Tab reaches the field, Enter / Space opens it
         .tab_index(0);
     let base = if fill { base.w_full().min_w_0() } else { base.min_w(px(MIN_W)).max_w(px(MAX_W)) };
-    // over glass: a capsule with a chevron-down, a wash of white or black and no border; otherwise the bordered field
-    let (field, chevron) = if p.liquid {
+    // over glass: a capsule with a chevron-down, a wash of white or black and no border; otherwise the bordered field.
+    // `plain` is a menu button: no border and no background, only text and a chevron.
+    let (field, chevron) = if plain {
+        (base.px_2().rounded(theme::RADIUS_SM).hover(|s| s.bg(p.hover)), L::ChevronDown)
+    } else if p.liquid {
         let dark = p.dark;
         (
             base.px(px(14.)).rounded(px(height / 2.)).bg(liquid::dropdown_fill(dark, false)).hover(move |s| s.bg(liquid::dropdown_fill(dark, true))),
@@ -89,7 +240,20 @@ fn field(id: impl Into<SharedString>, p: &Palette, label: impl Into<SharedString
     } else {
         (base.px_3().rounded(theme::RADIUS_SM).bg(p.hover).border_1().border_color(p.border).hover(|s| s.border_color(p.text_tertiary)), L::ChevronsUpDown)
     };
-    field
+    // (the opener and the click both open the list the field was drawn with; `activating` says the
+    // control is about to open, as Windows' dialog tells the app)
+    let opener = keyed.then(|| {
+        let (key, bounds, activating, choices) = (key.clone(), bounds.clone(), activating.clone(), choices.clone());
+        KeyOpener {
+            open: Rc::new(move |window: &mut Window, cx: &mut App| {
+                if let Some(activating) = activating.as_ref() {
+                    activating(window, cx);
+                }
+                open(key.clone(), bounds.get(), choices(cx), window, cx);
+            }),
+        }
+    });
+    let el = field
         .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(label.into()))
         .child(Icon::new(chevron).size(px(14.)).text_color(p.text_secondary))
         .child(canvas(move |b, _, _| seen.set(b), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
@@ -100,10 +264,14 @@ fn field(id: impl Into<SharedString>, p: &Palette, label: impl Into<SharedString
                 .and_then(|h| h.closed.clone())
                 .is_some_and(|(k, at)| k == key && at.elapsed() < Duration::from_millis(250));
             if !just_closed {
+                if let Some(activating) = activating.as_ref() {
+                    activating(window, cx);
+                }
                 open(key, bounds.get(), choices(cx), window, cx);
             }
         })
-        .into_any_element()
+        .into_any_element();
+    (el, opener)
 }
 
 /// Turkish-insensitive search key: case, dotted/dotless i and common accents don't matter.
@@ -146,12 +314,29 @@ fn filter(labels: &[SharedString], query: &str) -> Vec<usize> {
     starts
 }
 
-fn open(key: SharedString, field: Bounds<Pixels>, choices: Vec<Choice>, window: &mut Window, cx: &mut App) {
+fn open(
+    key: SharedString,
+    field: Bounds<Pixels>,
+    choices: Vec<Choice>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    open_with_search(key, field, choices, window, cx, true);
+}
+
+fn open_with_search(
+    key: SharedString,
+    field: Bounds<Pixels>,
+    choices: Vec<Choice>,
+    window: &mut Window,
+    cx: &mut App,
+    search_allowed: bool,
+) {
     if choices.is_empty() {
         return;
     }
     close_open(cx);
-    let search = choices.len() > SEARCH_FROM;
+    let search = search_allowed && choices.len() > SEARCH_FROM;
     let material = cx.global::<crate::settings::Settings>().menu_material;
     let auto_liquid = crate::glass::liquid(crate::look::window::hwnd_of(window));
     let (liquid, background) = material.resolve(auto_liquid, false, crate::settings::materials_available(), crate::settings::glass_available());
@@ -159,8 +344,13 @@ fn open(key: SharedString, field: Bounds<Pixels>, choices: Vec<Choice>, window: 
     // wide enough for the longest label (estimated: the popup is sized before it is drawn); the leading tick column adds its width
     let longest = choices.iter().map(|c| c.label.chars().count()).max().unwrap_or(0) as f32;
     let column = liquid::has_tick_column(liquid, choices.iter().any(|c| c.selected));
+    let icon_col = choices.iter().any(|c| c.icon.is_some());
     let fw = f32::from(field.size.width);
-    let w = (longest * 7.4 + 64. + if column { liquid::TICK_COL } else { 0. }).clamp(fw.max(180.), fw.max(440.));
+    let w = (longest * 7.4
+        + 64.
+        + if column { liquid::TICK_COL } else { 0. }
+        + if icon_col { 22. } else { 0. })
+    .clamp(fw.max(180.), fw.max(440.));
     let list_h = (choices.len() as f32 * m.row_h).min(LIST_MAX);
     let h = list_h + 2. * m.pad_y + if search { SEARCH_H } else { 0. };
 
@@ -423,15 +613,38 @@ impl Render for SelectView {
                     }
                 }))
                 .on_click(cx.listener(move |this, _, _, cx| this.pick(pos, cx)));
-            let label = div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(c.label.clone());
+            let label = div()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .text_ellipsis()
+                .whitespace_nowrap()
+                .child(c.label.clone());
+            let icon = |icon: L| {
+                div()
+                    .w(px(16.))
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(Icon::new(icon).size(px(16.)).text_color(p.text_secondary))
+            };
+            let row = row.when(c.divider_before, |d| d.border_t_1().border_color(p.divider));
             list = list.child(if liquid {
                 // the tick at the leading edge, the others make room for it; no fill of its own: the capsule behind is the highlight
-                row.px(px(12.)).children(liquid::tick_cell(liquid::tick_slot(column, c.selected), p.text)).child(label)
+                row.px(px(12.))
+                    .children(liquid::tick_cell(
+                        liquid::tick_slot(column, c.selected),
+                        p.text,
+                    ))
+                    .children(c.icon.map(icon))
+                    .child(label)
             } else {
                 row.px_3()
                     .rounded(px(4.))
                     .when(pos == self.hl, |d| d.bg(p.hover))
                     .active(|s| s.bg(p.pressed))
+                    .children(c.icon.map(icon))
                     .child(label)
                     .child(div().w(px(16.)).flex_shrink_0().when(c.selected, |d| d.child(Icon::new(L::Check).size(px(16.)).text_color(p.accent))))
             });

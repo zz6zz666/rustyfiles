@@ -2543,5 +2543,18 @@
  "82ae79d8": "Imprimer",
  "905d8cd9": "un flux vidéo {codec} brut : il n'a pas de conteneur et ne peut donc pas être lu",
  "0f220cd4": "Barre d'icônes latérale",
- "4502c7f3": "Lorsqu'elle est activée, réduit la barre latérale en une fine barre d'icônes qui se déploie au survol. Vous pouvez aussi faire glisser son bord pour basculer."
+ "4502c7f3": "Lorsqu'elle est activée, réduit la barre latérale en une fine barre d'icônes qui se déploie au survol. Vous pouvez aussi faire glisser son bord pour basculer.",
+ "bb87f033": "Le fichier choisi ne correspond pas au type de fichier sélectionné.",
+ "0d5427f4": "Les fichiers en lecture seule ne peuvent pas être renvoyés.",
+ "e3399ce8": "Le fichier est utilisé par un autre programme.",
+ "b5cd6b62": "{name} n'existe pas. Voulez-vous le créer ?",
+ "9ac06b66": "Le nom de fichier n'est pas valide. Il ne peut pas contenir l'un de ces caractères : \\ / : * ? \" < > |.",
+ "a0ed428f": "Le nom de fichier est trop long.",
+ "047b8381": "Le fichier n'a pas pu être créé.",
+ "45b612a0": "Le fichier n'a pas pu être créé. Vérifiez que vous avez l'autorisation d'écrire dans ce dossier.",
+ "8aa21fea": "Le dossier d'enregistrement est introuvable.",
+ "937a0476": "Afficher les versions précédentes",
+ "1a058cf0": "Masquer les dossiers",
+ "8327e8a6": "Parcourir les dossiers",
+ "cade5246": "Impossible d'enregistrer ici. Veuillez choisir un autre emplacement."
 }

@@ -101,17 +101,35 @@ pub struct Filter {
     pub patterns: String,
     /// Open/Save dialog picking a folder: files are hidden.
     pub folders_only: bool,
+    /// Open/Save dialog: names the app's `IShellItemFilter` hides (case-folded), from the DLL.
+    pub app_hidden: std::collections::HashSet<String>,
+    /// Open dialog: a wildcard typed into the name box ("*.txt;*.md") keeps only the files it
+    /// matches. Folders stay (they are how the user navigates). Empty = every file.
+    pub picker_pattern: String,
+    /// Open/Save dialog with `FOS_FORCESHOWHIDDEN`: hidden and system files are shown whatever
+    /// `show_hidden` / `show_system` say. `None`: the settings decide, as in the file manager.
+    pub show_hidden_override: Option<bool>,
 }
 
 impl Filter {
     pub fn accepts(&self, e: &Entry) -> bool {
-        if !self.show_hidden && (e.is_hidden() || (self.dot_hidden && e.name.starts_with('.'))) {
+        let (show_hidden, show_system) = match self.show_hidden_override {
+            Some(force) => (force, force),
+            None => (self.show_hidden, self.show_system),
+        };
+        if !show_hidden && (e.is_hidden() || (self.dot_hidden && e.name.starts_with('.'))) {
             return false;
         }
-        if !self.show_system && e.is_system() && e.is_hidden() {
+        if !show_system && e.is_system() && e.is_hidden() {
             return false;
         }
         if !e.is_dir() && (self.folders_only || (!self.patterns.is_empty() && !matches_patterns(&self.patterns, &e.name))) {
+            return false;
+        }
+        if !e.is_dir() && !self.picker_pattern.is_empty() && !matches_patterns(&self.picker_pattern, &e.name) {
+            return false;
+        }
+        if !self.app_hidden.is_empty() && self.app_hidden.contains(&e.name.to_lowercase()) {
             return false;
         }
         // the shown (localized) name or the real one: "İndir" and "Down" both find Downloads
@@ -244,6 +262,24 @@ mod tests {
         assert_eq!(&e.name[..e.stem_len()], "x");
         let k = Entry::new("a.\u{212A}", EntryKind::File, 0, 0, 0, 0);
         assert_eq!(&k.name[..k.stem_len()], "a");
+    }
+
+    #[test]
+    fn a_dialogs_force_show_hidden_reaches_hidden_files() {
+        let hidden = Entry::new("secret.txt", EntryKind::File, 0, 0, 0, attrs::HIDDEN);
+        let system = Entry::new("pagefile.sys", EntryKind::File, 0, 0, 0, attrs::HIDDEN | attrs::SYSTEM);
+        assert!(!Filter::default().accepts(&hidden));
+        let forced = Filter { show_hidden_override: Some(true), ..Default::default() };
+        assert!(forced.accepts(&hidden), "FOS_FORCESHOWHIDDEN shows a hidden file");
+        assert!(forced.accepts(&system), "and a hidden system file");
+        assert!(!Filter { show_hidden_override: Some(false), ..Default::default() }.accepts(&hidden));
+
+        // (a wildcard typed into the dialog's name box keeps the matching files, and the folders)
+        let pattern = Filter { picker_pattern: "*.txt;*.md".into(), ..Default::default() };
+        assert!(pattern.accepts(&Entry::new("notes.txt", EntryKind::File, 0, 0, 0, 0)));
+        assert!(pattern.accepts(&Entry::new("notes.MD", EntryKind::File, 0, 0, 0, 0)));
+        assert!(!pattern.accepts(&Entry::new("photo.png", EntryKind::File, 0, 0, 0, 0)));
+        assert!(pattern.accepts(&Entry::new("photos", EntryKind::Dir, 0, 0, 0, 0)));
     }
 
     #[test]

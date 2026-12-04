@@ -2543,5 +2543,18 @@
  "82ae79d8": "Tisk",
  "905d8cd9": "nezpracovaný video proud {codec}: nemá kontejner, proto jej nelze přehrát",
  "0f220cd4": "Lišta ikon postranního panelu",
- "4502c7f3": "Je-li zapnuto, postranní panel se sbalí do úzkého pruhu ikon, který se vysune při najetí myší. Přepnout lze také tažením jeho okraje."
+ "4502c7f3": "Je-li zapnuto, postranní panel se sbalí do úzkého pruhu ikon, který se vysune při najetí myší. Přepnout lze také tažením jeho okraje.",
+ "bb87f033": "Vybraný soubor neodpovídá zvolenému typu souboru.",
+ "0d5427f4": "Soubory jen pro čtení nelze vrátit.",
+ "e3399ce8": "Soubor používá jiný program.",
+ "b5cd6b62": "Soubor {name} neexistuje. Chcete ho vytvořit?",
+ "9ac06b66": "Název souboru není platný. Nesmí obsahovat žádný z těchto znaků: \\ / : * ? \" < > |.",
+ "a0ed428f": "Název souboru je příliš dlouhý.",
+ "047b8381": "Soubor se nepodařilo vytvořit.",
+ "45b612a0": "Soubor se nepodařilo vytvořit. Ujistěte se, že máte oprávnění zapisovat do této složky.",
+ "8aa21fea": "Složka pro uložení nebyla nalezena.",
+ "937a0476": "Zobrazit předchozí verze",
+ "1a058cf0": "Skrýt složky",
+ "8327e8a6": "Procházet složky",
+ "cade5246": "Sem nelze uložit. Zvolte prosím jiné umístění."
 }

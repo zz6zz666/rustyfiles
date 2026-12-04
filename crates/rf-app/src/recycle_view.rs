@@ -7,6 +7,7 @@
 
 use crate::t;
 use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
 use gpui_kit::assets::IconName as L;
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -126,6 +127,15 @@ impl RecycleView {
         };
         this.reload(cx);
         this
+    }
+
+    /// The selected items in the form Windows' dialog answers them: the original path, not the
+    /// Recycle Bin's own copy. The shell returns the item itself; this dialog can only hand a
+    /// path back, so this is what its picker returns.
+    pub(crate) fn selected_original_paths(&self) -> Vec<(PathBuf, bool)> {
+        let mut ids: Vec<usize> = self.selected.iter().copied().collect();
+        ids.sort_unstable();
+        ids.into_iter().filter_map(|i| self.items.get(i).and_then(restored_path)).collect()
     }
 
     pub fn reload(&mut self, cx: &mut Context<Self>) {
@@ -717,13 +727,31 @@ impl Render for RecycleView {
     }
 }
 
+/// The path Windows' dialog answers for a deleted item: where it was, not the Recycle Bin copy.
+fn restored_path(item: &RecycleItem) -> Option<(PathBuf, bool)> {
+    let original = item.original_location.trim();
+    (!original.is_empty()).then(|| (Path::new(original).join(&item.name), item.is_dir))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Col, arrange};
+    use super::{Col, arrange, restored_path};
     use rf_win::recycle::RecycleItem;
+    use std::path::PathBuf;
 
     fn item(name: &str, from: &str, deleted_ms: i64, size: u64) -> RecycleItem {
         RecycleItem { name: name.into(), original_location: from.into(), deleted_ms, size, parsing_path: String::new(), is_dir: false }
+    }
+
+    #[test]
+    fn a_deleted_item_is_answered_by_where_it_came_from() {
+        let mut file = item("a.txt", r"C:\work", 1, 1);
+        assert_eq!(restored_path(&file), Some((PathBuf::from(r"C:\work\a.txt"), false)));
+        file.is_dir = true;
+        file.name = "project".into();
+        assert_eq!(restored_path(&file), Some((PathBuf::from(r"C:\work\project"), true)));
+        file.original_location.clear();
+        assert_eq!(restored_path(&file), None);
     }
 
     #[test]

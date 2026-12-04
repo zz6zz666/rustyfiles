@@ -2543,5 +2543,18 @@
  "82ae79d8": "Skriv ut",
  "905d8cd9": "en rå {codec}-videoström: den saknar behållare och kan därför inte spelas upp",
  "0f220cd4": "Ikonremsa i sidofältet",
- "4502c7f3": "När det är på fälls sidofältet ihop till en smal ikonremsa som glider ut när muspekaren förs över den. Du kan också dra i kanten för att byta."
+ "4502c7f3": "När det är på fälls sidofältet ihop till en smal ikonremsa som glider ut när muspekaren förs över den. Du kan också dra i kanten för att byta.",
+ "bb87f033": "Den valda filen matchar inte den valda filtypen.",
+ "0d5427f4": "Skrivskyddade filer kan inte returneras.",
+ "e3399ce8": "Filen används av ett annat program.",
+ "b5cd6b62": "{name} finns inte. Vill du skapa den?",
+ "9ac06b66": "Filnamnet är ogiltigt. Det får inte innehålla något av följande tecken: \\ / : * ? \" < > |.",
+ "a0ed428f": "Filnamnet är för långt.",
+ "047b8381": "Filen kunde inte skapas.",
+ "45b612a0": "Filen kunde inte skapas. Kontrollera att du har behörighet att skriva i den här mappen.",
+ "8aa21fea": "Mappen att spara i hittades inte.",
+ "937a0476": "Visa tidigare versioner",
+ "1a058cf0": "Dölj mappar",
+ "8327e8a6": "Bläddra bland mappar",
+ "cade5246": "Det går inte att spara här. Välj en annan plats."
 }

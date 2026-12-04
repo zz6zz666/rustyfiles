@@ -2543,5 +2543,18 @@
  "82ae79d8": "Skriv ut",
  "905d8cd9": "en rå {codec}-videostrøm: den har ingen beholder, så den kan ikke spilles av",
  "0f220cd4": "Sidefeltets ikonlist",
- "4502c7f3": "Når den er på, skjules sidefeltet til en smal ikonliste som vises når du peker på den. Du kan også dra kanten for å bytte."
+ "4502c7f3": "Når den er på, skjules sidefeltet til en smal ikonliste som vises når du peker på den. Du kan også dra kanten for å bytte.",
+ "bb87f033": "Den valgte filen samsvarer ikke med den valgte filtypen.",
+ "0d5427f4": "Skrivebeskyttede filer kan ikke returneres.",
+ "e3399ce8": "Filen brukes av et annet program.",
+ "b5cd6b62": "{name} finnes ikke. Vil du opprette den?",
+ "9ac06b66": "Filnavnet er ugyldig. Det kan ikke inneholde noen av disse tegnene: \\ / : * ? \" < > |.",
+ "a0ed428f": "Filnavnet er for langt.",
+ "047b8381": "Filen kunne ikke opprettes.",
+ "45b612a0": "Filen kunne ikke opprettes. Kontroller at du har tillatelse til å skrive i denne mappen.",
+ "8aa21fea": "Mappen som skal lagres i, ble ikke funnet.",
+ "937a0476": "Vis tidligere versjoner",
+ "1a058cf0": "Skjul mapper",
+ "8327e8a6": "Bla gjennom mapper",
+ "cade5246": "Kan ikke lagre her. Velg en annen plassering."
 }

@@ -2543,5 +2543,18 @@
  "82ae79d8": "Tulosta",
  "905d8cd9": "raaka {codec}-videovirta: sillä ei ole säiliötä, joten sitä ei voi toistaa",
  "0f220cd4": "Sivupalkin kuvakepalkki",
- "4502c7f3": "Kun päällä, supistaa sivupalkin kapeaksi kuvakepalkiksi, joka liukuu esiin osoitettaessa. Voit myös vetää sen reunasta vaihtaaksesi."
+ "4502c7f3": "Kun päällä, supistaa sivupalkin kapeaksi kuvakepalkiksi, joka liukuu esiin osoitettaessa. Voit myös vetää sen reunasta vaihtaaksesi.",
+ "bb87f033": "Valittu tiedosto ei vastaa valittua tiedostotyyppiä.",
+ "0d5427f4": "Vain luku -tiedostoja ei voi palauttaa.",
+ "e3399ce8": "Tiedosto on toisen ohjelman käytössä.",
+ "b5cd6b62": "Tiedostoa {name} ei ole. Haluatko luoda sen?",
+ "9ac06b66": "Tiedostonimi ei kelpaa. Se ei voi sisältää seuraavia merkkejä: \\ / : * ? \" < > |.",
+ "a0ed428f": "Tiedostonimi on liian pitkä.",
+ "047b8381": "Tiedostoa ei voitu luoda.",
+ "45b612a0": "Tiedostoa ei voitu luoda. Varmista, että sinulla on oikeus kirjoittaa tähän kansioon.",
+ "8aa21fea": "Tallennuskansiota ei löytynyt.",
+ "937a0476": "Näytä aiemmat versiot",
+ "1a058cf0": "Piilota kansiot",
+ "8327e8a6": "Selaa kansioita",
+ "cade5246": "Tähän ei voi tallentaa. Valitse toinen sijainti."
 }

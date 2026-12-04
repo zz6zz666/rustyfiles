@@ -882,6 +882,10 @@ pub struct FolderView {
     pending_rename: bool,
     /// Shown by the Open/Save dialog: opening a file picks it instead.
     picking: bool,
+    /// The picker serving this view: a folder change asks the app first (`OnFolderChanging`).
+    picker_session: Option<std::rc::Rc<crate::picker::PickSession>>,
+    /// The app's `IShellItemFilter` asks (whole folder, then one batch at a time) still to send.
+    app_filter_left: Vec<String>,
     /// A recent item of the Home page pressed with the left button, and where: moved far enough, it is dragged out (`drag_paths_out`).
     home_press: Option<(PathBuf, Point<Pixels>)>,
     /// Where the right button went down on an item of the details or grid list: a move from there starts a drag with the right button
@@ -944,6 +948,7 @@ pub struct FolderView {
     /// The last place asked about by `folder_sizes_here`, and whether it is on the network.
     net_place: std::cell::RefCell<Option<(PathBuf, bool)>>,
     recycle: Option<Entity<crate::recycle_view::RecycleView>>,
+    _recycle_sub: Option<Subscription>,
     /// The disk usage page of this tab (kept while the tab stays on that folder).
     disk_usage: Option<Entity<crate::disk_usage::DiskUsageView>>,
     /// HyperDownload's page, while this view shows it.
@@ -1020,6 +1025,35 @@ pub struct FolderView {
     /// Type-to-select buffer and when it was last extended.
     typeahead: (String, Instant),
     _rename_sub: Option<Subscription>,
+}
+
+/// The path an Open / Save dialog answers a shell folder's item with: its real file-system
+/// path when it has one, otherwise its desktop-absolute parsing name (which
+/// `SHCreateItemFromParsingName` takes back). Pure.
+fn shell_picker_path(c: &rf_win::shellfolder::ShellChild) -> (PathBuf, bool) {
+    let path = c
+        .fs_path
+        .clone()
+        .unwrap_or_else(|| PathBuf::from(&c.parsing));
+    (path, c.is_folder)
+}
+
+/// `SetNavigationRoot` for a folder the history or a tab is about to show. A root that cannot
+/// be compared (Home, a search) is not refused.
+pub(crate) fn picker_location_allowed(session: &crate::picker::PickSession, to: &Location) -> bool {
+    let ok = match to {
+        Location::Path(path) => session.allows_navigation(path),
+        Location::Shell { parsing, .. } => session.allows_shell_navigation(parsing),
+        _ => true,
+    };
+    if !ok {
+        crate::picker::dialog_log(&format!(
+            "app picker: navigation to {} refused (navigation root {})",
+            to.title(),
+            session.navigation_root()
+        ));
+    }
+    ok
 }
 
 impl EventEmitter<FolderEvent> for FolderView {}
@@ -1178,6 +1212,8 @@ impl FolderView {
             reselect_many: None,
             pending_rename: false,
             picking: false,
+            picker_session: None,
+            app_filter_left: Vec::new(),
             home_press: None,
             right_press: None,
             home_selected: None,
@@ -1219,6 +1255,7 @@ impl FolderView {
             marquee_scrolling: false,
             typeahead: (String::new(), Instant::now()),
             recycle: None,
+            _recycle_sub: None,
             disk_usage: None,
             downloads: None,
             git: None,
@@ -1262,6 +1299,18 @@ impl FolderView {
 
     pub fn location(&self) -> &Location {
         self.history.current()
+    }
+
+    /// Windows' Previous Versions results folder. It is a shell folder with its own view:
+    /// name and date modified, newest first, grouped by day, and no sizes (the items stand for
+    /// whole volumes; measuring them would show the size of each snapshot, which Windows does
+    /// not show).
+    fn is_previous_versions(&self) -> bool {
+        matches!(
+            self.location(),
+            Location::Shell { parsing, .. }
+                if rf_win::fileinfo::is_previous_versions_parsing(parsing)
+        )
     }
 
     pub fn title(&self, cx: &App) -> String {
@@ -1317,6 +1366,61 @@ impl FolderView {
     // ---------- navigation ----------
 
     pub fn navigate(&mut self, to: Location, cx: &mut Context<Self>) {
+        if let Some(session) = self.picker_session.clone() {
+            // `SetNavigationRoot`: the app limited the dialog to one folder and below it.
+            match &to {
+                Location::Path(path) if !session.allows_navigation(path) => {
+                    crate::picker::dialog_log(&format!(
+                        "app picker: navigation to {} refused (navigation root {})",
+                        path.display(),
+                        session.navigation_root()
+                    ));
+                    return;
+                }
+                Location::Shell { parsing, .. } if !session.allows_shell_navigation(parsing) => {
+                    crate::picker::dialog_log(&format!(
+                        "app picker: navigation to {parsing} refused (navigation root {})",
+                        session.navigation_root()
+                    ));
+                    return;
+                }
+                _ => {}
+            }
+            // The Open/Save dialog asks the app before it moves (Windows' `OnFolderChanging`): a
+            // change waits for the answer, and the view stays where it is until then. A shell
+            // folder is a folder change too, and is named by its parsing name.
+            if matches!(to, Location::Path(_) | Location::Shell { .. })
+                && session.request_folder_change(&to, cx.entity().downgrade())
+            {
+                return;
+            }
+        }
+        self.navigate_now(to, cx);
+    }
+
+    /// Navigates without asking the app: used when `OnFolderChanging` has already said yes (the
+    /// navigation root still applies).
+    pub(crate) fn navigate_now(&mut self, to: Location, cx: &mut Context<Self>) {
+        if let Some(session) = &self.picker_session {
+            match &to {
+                Location::Path(path) if !session.allows_navigation(path) => {
+                    crate::picker::dialog_log(&format!(
+                        "app picker: navigation to {} refused (navigation root {})",
+                        path.display(),
+                        session.navigation_root()
+                    ));
+                    return;
+                }
+                Location::Shell { parsing, .. } if !session.allows_shell_navigation(parsing) => {
+                    crate::picker::dialog_log(&format!(
+                        "app picker: navigation to {parsing} refused (navigation root {})",
+                        session.navigation_root()
+                    ));
+                    return;
+                }
+                _ => {}
+            }
+        }
         self.remember_scroll();
         if to == Location::RecycleBin {
             self.recycle = None; // fresh listing each visit
@@ -1327,6 +1431,28 @@ impl FolderView {
     }
 
     pub fn back(&mut self, cx: &mut Context<Self>) {
+        // The folder Back will show is known before the history moves: the dialog asks the app
+        // first (Windows' `OnFolderChanging`), and moves only when it says yes.
+        if let Some(session) = self.picker_session.clone()
+            && let Some(target @ (Location::Path(_) | Location::Shell { .. })) =
+                self.history.back_entries().next().cloned()
+        {
+            if !picker_location_allowed(&session, &target) {
+                return;
+            }
+            if session.request_folder_change_action(
+                &target,
+                cx.entity().downgrade(),
+                crate::picker::NavAction::Back,
+            ) {
+                return;
+            }
+        }
+        self.back_now(cx);
+    }
+
+    /// Back without asking the app (the answer to `OnFolderChanging` comes here).
+    pub(crate) fn back_now(&mut self, cx: &mut Context<Self>) {
         let from = self.location().clone();
         self.remember_scroll();
         if self.history.back().is_some() {
@@ -1378,6 +1504,26 @@ impl FolderView {
     }
 
     pub fn forward(&mut self, cx: &mut Context<Self>) {
+        if let Some(session) = self.picker_session.clone()
+            && let Some(target @ (Location::Path(_) | Location::Shell { .. })) =
+                self.history.forward_entries().next().cloned()
+        {
+            if !picker_location_allowed(&session, &target) {
+                return;
+            }
+            if session.request_folder_change_action(
+                &target,
+                cx.entity().downgrade(),
+                crate::picker::NavAction::Forward,
+            ) {
+                return;
+            }
+        }
+        self.forward_now(cx);
+    }
+
+    /// Forward without asking the app.
+    pub(crate) fn forward_now(&mut self, cx: &mut Context<Self>) {
         self.remember_scroll();
         if self.history.forward().is_some() {
             self.load(cx);
@@ -1386,6 +1532,33 @@ impl FolderView {
 
     /// Jumps `n` steps through history (from the back/forward button menus).
     pub fn jump(&mut self, back: bool, n: usize, cx: &mut Context<Self>) {
+        if n == 0 {
+            return;
+        }
+        let target = if back {
+            self.history.back_entries().nth(n - 1)
+        } else {
+            self.history.forward_entries().nth(n - 1)
+        };
+        if let Some(target @ (Location::Path(_) | Location::Shell { .. })) = target.cloned()
+            && let Some(session) = self.picker_session.clone()
+        {
+            if !picker_location_allowed(&session, &target) {
+                return;
+            }
+            if session.request_folder_change_action(
+                &target,
+                cx.entity().downgrade(),
+                crate::picker::NavAction::Jump(back, n),
+            ) {
+                return;
+            }
+        }
+        self.jump_now(back, n, cx);
+    }
+
+    /// A history jump without asking the app.
+    pub(crate) fn jump_now(&mut self, back: bool, n: usize, cx: &mut Context<Self>) {
         let from = self.location().clone();
         self.remember_scroll();
         let moved = if back { self.history.back_n(n) } else { self.history.forward_n(n) };
@@ -1545,17 +1718,56 @@ impl FolderView {
                     .relative()
                     .when(selected, |d| d.bg(p.selection).child(theme::selection_pill(&p)))
                     // Settings → "Alternating row colors", as in Details
-                    .when(!selected && alternating && vi % 2 == 1, |d| d.bg(p.stripe()))
-                    .when(!selected, |d| d.hover(|s| s.bg(if alternating { p.stripe_hover() } else { p.hover })))
-                    .child(div().flex_shrink_0().on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, _| this.icon_hit = true)).child(download_marked(link_marked(
-                        faded(match &shell_icon {
-                            Some(im) => img(im.clone()).size(px(16.)).flex_shrink_0().into_any_element(),
-                            None => crate::settings::loading_icon(icons::icon_for(cat), px(16.), theme::kind_color(cat, p.dark), is_dir),
-                        }, dim, px(16.)),
-                        px(16.),
-                        e.link,
-                        overlay,
-                    ), self.part_frac(ei))))
+                    .when(!selected && alternating && vi % 2 == 1, |d| {
+                        d.bg(p.stripe())
+                    })
+                    .when(!selected, |d| {
+                        d.hover(|s| {
+                            s.bg(if alternating {
+                                p.stripe_hover()
+                            } else {
+                                p.hover
+                            })
+                        })
+                    })
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _: &MouseDownEvent, _, _| this.icon_hit = true),
+                            )
+                            .child(download_marked(
+                                link_marked(
+                                    faded(
+                                        match &shell_icon {
+                                            Some(im) => img(im.clone())
+                                                .size(px(16.))
+                                                .flex_shrink_0()
+                                                .into_any_element(),
+                                            // (the items stand for volumes: Windows shows a drive)
+                                            None if self.is_previous_versions() => Icon::new(L::HardDrive)
+                                                .size(px(16.))
+                                                .flex_shrink_0()
+                                                .text_color(p.text_secondary)
+                                                .into_any_element(),
+                                            None => crate::settings::loading_icon(
+                                                icons::icon_for(cat),
+                                                px(16.),
+                                                theme::kind_color(cat, p.dark),
+                                                is_dir,
+                                            ),
+                                        },
+                                        dim,
+                                        px(16.),
+                                    ),
+                                    px(16.),
+                                    e.link,
+                                    overlay,
+                                ),
+                                self.part_frac(ei),
+                            )),
+                    )
                     .child(name_el)
                     .when(is_dir, |d| d.child(Icon::new(L::ChevronRight).size(px(12.)).text_color(p.text_tertiary)))
                     .on_mouse_down(
@@ -1893,6 +2105,11 @@ impl FolderView {
     fn load(&mut self, cx: &mut Context<Self>) {
         // (another listing: a click made before it is not the first click of a double click in it)
         self.load_serial += 1;
+        // the app's filter answered for the folder being left (a wildcard typed into the
+        // dialog's name box is not a per-folder filter: Windows keeps it while the box keeps
+        // its text, across navigation too)
+        self.filter.app_hidden.clear();
+        self.app_filter_left.clear();
         // every folder landed on (navigating, Back/Forward, a refresh) is remembered for the palette's folder search
         crate::folder_history::record(self.location());
         self.apply_folder_layout(cx);
@@ -2690,6 +2907,8 @@ impl FolderView {
             self.visible.extend(start..self.entries.len() as u32);
         }
         if done {
+            // The app's `IShellItemFilter` (`SetFilter`): the items it hides leave the list.
+            self.ask_app_filter(cx);
             self.resort_for_sizes(cx);
             self.refresh_overlays(cx);
             self.apply_reselect(cx);
@@ -2817,6 +3036,12 @@ impl FolderView {
         if self.git.is_some() {
             self.refresh_git_soon(cx);
         }
+        // (an item the watcher adds is put to the app's `IShellItemFilter` too: the listing was
+        // filtered when it finished, but not this name)
+        let has_new = self.picker_session.as_ref().is_some_and(|s| s.has_filter()) && {
+            let known: HashSet<String> = self.entries.iter().map(|e| fold(&e.name).into_owned()).collect();
+            found.iter().filter_map(|(_, e)| e.as_ref()).any(|e| !known.contains(fold(&e.name).as_ref()))
+        };
         // (Windows names ignore case: a rename that only changes case reports the old spelling)
         let mut gone: HashSet<String> = found.iter().map(|(n, _)| fold(n).into_owned()).collect();
         gone.extend(found.iter().filter_map(|(_, e)| e.as_ref()).map(|e| fold(&e.name).into_owned()));
@@ -2866,6 +3091,9 @@ impl FolderView {
         };
         self.soft_started = Instant::now();
         self.swap_in(fresh, None, sorted, cx);
+        if has_new {
+            self.ask_app_filter(cx);
+        }
     }
 
     /// Puts a new listing of the same folder in place, keeping the selection, the cursor and a
@@ -3272,6 +3500,24 @@ impl FolderView {
         };
         let s = cx.global::<crate::settings::Settings>().clone();
         let first = !std::mem::replace(&mut self.layout_seeded, true);
+        if self.is_previous_versions() {
+            // Windows' Previous Versions results folder has its own view, not the folder's:
+            // two columns, newest first, and day groups. It is kept whatever the global layout
+            // says (these items stand for whole volumes; the generic view showed their sizes
+            // and no dates).
+            self.own_cols = None;
+            self.view_mode = ViewMode::Details;
+            self.sort = SortSpec {
+                key: SortKey::Modified,
+                dir: SortDir::Desc,
+                dirs_first: false,
+                files_first: false,
+            };
+            self.group = GroupBy::Modified;
+            self.collapsed.clear();
+            self.adaptive_pending = false;
+            return;
+        }
         if s.sync_layout {
             // the tab keeps its own from folder to folder; a new tab (and every tab at a start) begins with the shared one
             if first {
@@ -5175,6 +5421,139 @@ impl FolderView {
         }
     }
 
+    /// The selection for the Open / Save dialog. The Recycle Bin page keeps its own selection,
+    /// and Windows' dialog answers a deleted item with its original path: this maps the bin's
+    /// selected rows to that path. A shell folder's items have no file-system path; they are
+    /// answered by their desktop-absolute parsing name, which the DLL turns back into an
+    /// `IShellItem`. Every other location uses the ordinary selection.
+    pub(crate) fn picker_selection_with_kind(&self, cx: &gpui::App) -> Vec<(PathBuf, bool)> {
+        if self.location() == &Location::RecycleBin
+            && let Some(recycle) = &self.recycle
+        {
+            return recycle.read(cx).selected_original_paths();
+        }
+        if matches!(self.location(), Location::Shell { .. }) {
+            let mut v: Vec<u32> = self.selected.iter().copied().collect();
+            v.sort_unstable();
+            return v
+                .into_iter()
+                .filter_map(|i| self.shell_items.get(i as usize).map(shell_picker_path))
+                .collect();
+        }
+        self.selection_with_kind()
+    }
+
+    /// The folder the Open / Save dialog is in, by the name the DLL can parse: a path, or a
+    /// shell folder's desktop-absolute parsing name (`Location::Shell` has no path).
+    pub(crate) fn picker_folder(&self) -> Option<String> {
+        if let Location::Shell { parsing, .. } = self.location() {
+            return Some(parsing.clone());
+        }
+        self.current_dir().map(|p| p.to_string_lossy().into_owned())
+    }
+
+    /// The folder `GetFolder` answers: `picker_folder`, except that the two shell roots with no
+    /// path answer their own shell item (This PC / the Recycle Bin).
+    pub(crate) fn picker_get_folder(&self) -> Option<String> {
+        use rf_core::desktop::virtuals::VirtualKind;
+        match self.location() {
+            Location::Home => Some(VirtualKind::ThisPc.parsing_name()),
+            Location::RecycleBin => Some(VirtualKind::RecycleBin.parsing_name()),
+            _ => self.picker_folder(),
+        }
+    }
+
+    /// What the name box calls the selected item. A shell item's parsing name often ends in an
+    /// internal id (`{69E4E9EC-…}`), not the name the shell shows; the listing's shown name is
+    /// what the box must hold (the answer still uses the parsing name).
+    pub(crate) fn picker_display_name(&self, path: &Path) -> Option<String> {
+        if matches!(self.location(), Location::Shell { .. }) {
+            let text = path.to_string_lossy();
+            if let Some(child) = self
+                .shell_items
+                .iter()
+                .find(|c| shell_picker_path(c).0 == path || c.parsing.as_str() == text.as_ref())
+            {
+                return Some(child.name.clone());
+            }
+        }
+        path.file_name().map(|n| n.to_string_lossy().into_owned())
+    }
+
+    /// A name typed in the picker, resolved against the shell folder on screen. A shell item
+    /// has no file-system path to join the name to; the listing's own item is used, as Windows'
+    /// dialog resolves the name through the shell folder. `None` outside a shell folder (the
+    /// ordinary path is joined by `resolve`). Pure.
+    pub(crate) fn picker_resolve_name(&self, name: &str) -> Option<(PathBuf, bool)> {
+        let Location::Shell { parsing, .. } = self.location() else {
+            return None;
+        };
+        let name = name.trim();
+        if let Some(child) = self
+            .shell_items
+            .iter()
+            .find(|c| c.name.eq_ignore_ascii_case(name))
+        {
+            return Some(shell_picker_path(child));
+        }
+        // A typed relative path (`DCIM\IMG_0001.jpg`): walk the shell's own listings, since the
+        // item is not one of the rows on screen.
+        (name.contains(['\\', '/']))
+            .then(|| rf_win::shellfolder::resolve_relative(parsing, name))
+            .flatten()
+            .map(|child| shell_picker_path(&child))
+    }
+
+    /// Walks into a folder the picker's selection or name box names. A shell folder has no
+    /// file-system path to navigate to: the row's own namespace item is used, as a double click
+    /// on it would (a library row stays a library, a network computer stays a path).
+    pub(crate) fn picker_navigate_path(&mut self, to: &Path, cx: &mut Context<Self>) {
+        if matches!(self.location(), Location::Shell { .. }) {
+            let text = to.to_string_lossy();
+            let child = self
+                .shell_items
+                .iter()
+                .find(|c| {
+                    c.is_folder
+                        && (c.fs_path.as_deref() == Some(to) || c.parsing.as_str() == text.as_ref())
+                })
+                .cloned();
+            if let Some(c) = child {
+                let loc = match &c.fs_path {
+                    Some(p)
+                        if p.extension()
+                            .is_some_and(|x| x.eq_ignore_ascii_case("library-ms")) =>
+                    {
+                        Location::Library {
+                            file: p.clone(),
+                            name: c.name.clone(),
+                        }
+                    }
+                    Some(p) => Location::Path(p.clone()),
+                    // (a network computer is a path to us, the shell lists its shares)
+                    None if c.parsing.starts_with(r"\\") => {
+                        Location::Path(PathBuf::from(&c.parsing))
+                    }
+                    None => Location::Shell {
+                        parsing: c.parsing.clone(),
+                        name: c.name.clone(),
+                    },
+                };
+                self.navigate(loc, cx);
+                return;
+            }
+            if !crate::picker::is_filesystem_path(to) {
+                // (a typed relative shell path: the row is not on screen, but its parsing name
+                // is the item)
+                let parsing = text.into_owned();
+                let name = rf_win::shellfolder::last_segment(&parsing).to_string();
+                self.navigate(Location::Shell { parsing, name }, cx);
+                return;
+            }
+        }
+        self.navigate(Location::Path(to.to_path_buf()), cx);
+    }
+
     pub fn selection_paths(&self) -> Vec<PathBuf> {
         if let Some(p) = self.home_target() {
             return vec![p];
@@ -5567,14 +5946,109 @@ impl FolderView {
 
     /// Open/Save dialog mode: which files show (patterns like "*.txt;*.md", empty = all; none
     /// when picking a folder), and opening a file picks it.
-    pub(crate) fn set_picking(&mut self, patterns: String, folders_only: bool, cx: &mut Context<Self>) {
+    pub(crate) fn set_picking(
+        &mut self,
+        patterns: String,
+        folders_only: bool,
+        session: Option<std::rc::Rc<crate::picker::PickSession>>,
+        cx: &mut Context<Self>,
+    ) {
         self.picking = true;
-        if self.filter.patterns != patterns || self.filter.folders_only != folders_only {
+        // `FOS_FORCESHOWHIDDEN`: the dialog's list shows hidden files even when rustyfiles' own
+        // setting hides them.
+        let force_hidden = session.as_ref().is_some_and(|s| s.force_show_hidden()).then_some(true);
+        self.picker_session = session;
+        if self.filter.patterns != patterns
+            || self.filter.folders_only != folders_only
+            || self.filter.show_hidden_override != force_hidden
+        {
             self.filter.patterns = patterns;
             self.filter.folders_only = folders_only;
+            self.filter.show_hidden_override = force_hidden;
             self.rebuild_visible();
             cx.notify();
         }
+    }
+
+    /// `SetOptions` while the dialog is open: `FOS_FORCESHOWHIDDEN` may have been turned on or off.
+    pub(crate) fn set_force_show_hidden(&mut self, force: bool, cx: &mut Context<Self>) {
+        let want = force.then_some(true);
+        if self.filter.show_hidden_override != want {
+            self.filter.show_hidden_override = want;
+            self.rebuild_visible();
+            cx.notify();
+        }
+    }
+
+    /// A wildcard typed into the dialog's name box (`*.txt`): the list keeps the files it
+    /// matches (folders stay). `None` clears it.
+    pub(crate) fn set_picker_pattern(&mut self, pattern: Option<String>, cx: &mut Context<Self>) {
+        let pattern = pattern.unwrap_or_default();
+        if self.filter.picker_pattern != pattern {
+            self.filter.picker_pattern = pattern;
+            self.rebuild_visible();
+            cx.notify();
+        }
+    }
+
+    /// Adds the names one batch of the app's filter answered with; true when one is new.
+    fn add_app_hidden(&mut self, hidden: Vec<String>) -> bool {
+        let mut changed = false;
+        for p in hidden {
+            if let Some(name) = Path::new(&p).file_name() {
+                changed |= self.filter.app_hidden.insert(name.to_string_lossy().to_lowercase());
+            }
+        }
+        changed
+    }
+
+    /// One batch of the app's `IShellItemFilter` answer: add the names it hides, then send the
+    /// next batch of this folder's listing. Only the last batch redraws the list.
+    pub(crate) fn apply_filter_batch(&mut self, hidden: Vec<String>, cx: &mut Context<Self>) {
+        let changed = self.add_app_hidden(hidden);
+        if self.app_filter_left.is_empty() {
+            if changed {
+                self.rebuild_visible();
+            }
+            cx.notify();
+        } else {
+            self.send_app_filter_batch(cx);
+        }
+    }
+
+    /// Asks the DLL which of the listed items the app's `IShellItemFilter` hides, a batch at a
+    /// time: a folder with more names than one frame can carry still has every item asked about.
+    fn ask_app_filter(&mut self, cx: &mut Context<Self>) {
+        let Some(session) = self.picker_session.clone() else { return };
+        if !session.has_filter() {
+            return;
+        }
+        self.app_filter_left =
+            (0..self.entries.len() as u32).filter_map(|i| self.path_of(i)).map(|p| p.to_string_lossy().into_owned()).collect();
+        self.filter.app_hidden.clear();
+        self.send_app_filter_batch(cx);
+    }
+
+    /// The next batch of paths of the pending ask (none: nothing left). At most 20,000 names,
+    /// and their JSON under 8 MB: the frame has a 16 MB ceiling, and a folder of very long
+    /// paths is still asked about in full.
+    fn send_app_filter_batch(&mut self, cx: &mut Context<Self>) {
+        const MOST: usize = 20_000;
+        const MOST_BYTES: usize = 8 << 20;
+        let Some(session) = self.picker_session.clone() else { return };
+        if !session.has_filter() || self.app_filter_left.is_empty() {
+            return;
+        }
+        let Some(folder) = self.location().path().map(|p| p.to_string_lossy().into_owned()) else { return };
+        let n = filter_batch_len(&self.app_filter_left, MOST, MOST_BYTES);
+        let batch: Vec<String> = self.app_filter_left.drain(..n).collect();
+        session.request_filter(&folder, batch, cx.entity().downgrade());
+    }
+
+    /// The app set its `IShellItemFilter` while the dialog is open (`SetFilter`): filter the
+    /// listing that is on screen now, not only the next folder.
+    pub(crate) fn reask_app_filter(&mut self, cx: &mut Context<Self>) {
+        self.ask_app_filter(cx);
     }
 
     pub(crate) fn request_rename(&mut self) {
@@ -5700,14 +6174,26 @@ impl FolderView {
         let tab = move |p: PathBuf| if front { FolderEvent::OpenInFrontTab(Location::Path(p)) } else { FolderEvent::OpenInBackgroundTab(Location::Path(p)) };
         if self.entries[ei as usize].is_dir() {
             cx.stop_propagation();
-            cx.emit(tab(p));
+            // (a dialog has no tabs: a middle click walks into the folder there)
+            if self.picking {
+                self.navigate(Location::Path(p), cx);
+            } else {
+                cx.emit(tab(p));
+            }
         } else if is_lnk(&p) {
             // a shortcut to a folder opens that folder in a tab, as the folder itself would (issue 991); the link is read off the UI thread
             cx.stop_propagation();
+            let picking = self.picking;
             cx.spawn(async move |this, cx| {
                 let folder = cx.background_executor().spawn(async move { shortcut_folder(&p) }).await;
                 if let Some(dir) = folder {
-                    let _ = this.update(cx, |_, cx| cx.emit(tab(dir)));
+                    let _ = this.update(cx, |this, cx| {
+                        if picking {
+                            this.navigate(Location::Path(dir), cx);
+                        } else {
+                            cx.emit(tab(dir));
+                        }
+                    });
                 }
             })
             .detach();
@@ -5758,9 +6244,12 @@ impl FolderView {
             if child.fs_path.is_some() {
                 return false;
             }
-            // an item on a phone: the shell fetches it and opens it with its default app
-            // (a dialog asking for a file cannot be answered with one)
-            if !self.picking {
+            // An item on a phone: outside a dialog the shell fetches it and opens it with its
+            // default app; in a dialog it is the answer, by its parsing name (the DLL makes the
+            // shell item back), as double-clicking a file answers a file.
+            if self.picking {
+                cx.emit(FolderEvent::Picked(vec![PathBuf::from(&child.parsing)]));
+            } else {
                 let parsing = child.parsing;
                 std::thread::spawn(move || {
                     if let Err(e) = rf_win::shellfolder::open(&parsing) {
@@ -5770,7 +6259,12 @@ impl FolderView {
             }
             return true;
         };
-        if cx.global::<crate::settings::Settings>().open_folders_in_new_tab {
+        // (a dialog has no tabs of its own: walking into a folder replaces what the dialog shows)
+        if !self.picking
+            && cx
+                .global::<crate::settings::Settings>()
+                .open_folders_in_new_tab
+        {
             cx.emit(FolderEvent::OpenInNewTab(loc));
         } else {
             self.navigate(loc, cx);
@@ -5841,11 +6335,20 @@ impl FolderView {
         } else if browse && archive_to == crate::settings::ArchiveOpen::NewTab {
             cx.emit(FolderEvent::OpenInNewTab(Location::Path(path)));
         } else if e.is_dir() || browse {
-            if cx.global::<crate::settings::Settings>().open_folders_in_new_tab {
+            // (a dialog walks into the folder; it has no tabs to put it in)
+            if !self.picking
+                && cx
+                    .global::<crate::settings::Settings>()
+                    .open_folders_in_new_tab
+            {
                 cx.emit(FolderEvent::OpenInNewTab(Location::Path(path)));
             } else {
                 self.navigate(Location::Path(path), cx);
             }
+        } else if self.picking && is_lnk(&path) {
+            // A shortcut to a folder is walked into (the app is not told it was picked, as
+            // Windows' dialog walks into it); one to a file is picked by its target.
+            self.open_shortcut(path, cx);
         } else if self.picking {
             cx.emit(FolderEvent::Picked(vec![path]));
         } else if is_lnk(&path) {
@@ -5856,14 +6359,18 @@ impl FolderView {
     }
 
     /// A `.lnk` file: one that points at a folder opens that folder here, as a folder would (a user on Discord, 2026-11-20: it opened
-    /// in Explorer); any other goes to the shell as before. The link is read off the UI thread (COM, and a target that has to wake up).
+    /// in Explorer); any other goes to the shell. The link is read off the UI thread (COM, and a target that has to wake up).
     fn open_shortcut(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let picking = self.picking;
         cx.spawn(async move |this, cx| {
             let link = path.clone();
             let folder = cx.background_executor().spawn(async move { shortcut_folder(&link) }).await;
             let _ = this.update(cx, |this, cx| match folder {
-                Some(dir) if cx.global::<crate::settings::Settings>().open_folders_in_new_tab => cx.emit(FolderEvent::OpenInNewTab(Location::Path(dir))),
-                Some(dir) => this.navigate(Location::Path(dir), cx),
+                // (a dialog walks into a shortcut's folder; it does not open a tab)
+                Some(dir) if picking || !cx.global::<crate::settings::Settings>().open_folders_in_new_tab => this.navigate(Location::Path(dir), cx),
+                Some(dir) => cx.emit(FolderEvent::OpenInNewTab(Location::Path(dir))),
+                // (in a dialog the link to a file itself is the pick; the app is answered with its target)
+                None if picking => cx.emit(FolderEvent::Picked(vec![path])),
                 None => open_in_background(path, cx),
             });
         })
@@ -5873,10 +6380,11 @@ impl FolderView {
     pub fn open_selected(&mut self, cx: &mut Context<Self>) {
         // Home's recent item, from rustyfiles' menu on it
         if let Some(path) = self.home_target() {
-            if path.is_dir() {
-                self.navigate(Location::Path(path), cx);
-            } else {
-                open_in_background(path, cx);
+            match home_open_action(path.is_dir(), self.picking) {
+                HomeOpen::Navigate => self.navigate(Location::Path(path), cx),
+                // (a dialog's recent item is a choice, not something to open in another app)
+                HomeOpen::Pick => cx.emit(FolderEvent::Picked(vec![path])),
+                HomeOpen::Open => open_in_background(path, cx),
             }
             return;
         }
@@ -5945,6 +6453,19 @@ impl FolderView {
     /// repository, sync with cloud files, location in search), then as many as fit the pane
     /// in priority order — the name column keeps at least 180 px.
     fn visible_cols(&self, cx: &App) -> Cols {
+        if self.is_previous_versions() {
+            // Windows shows only these two columns here; the date is the snapshot's own.
+            return Cols {
+                modified: true,
+                created: false,
+                kind: false,
+                size: false,
+                tags: false,
+                git: false,
+                sync: false,
+                commit: [false; 4],
+            };
+        }
         let c = self.col_prefs(cx);
         const PINNED: u32 = 0x80000;
         let cloud = c.sync && self.location().path().is_some() && {
@@ -6464,7 +6985,10 @@ impl FolderView {
                                 .on_click(cx.listener(move |this, _, _, cx| this.toggle_group(&key, cx)))
                                 .child(Icon::new(if folded { L::ChevronRight } else { L::ChevronDown }).size(px(12.)))
                                 .child(crate::i18n::td(&label))
-                                .child(div().text_color(p.text_tertiary).child(format!("{n}")))
+                                // (Windows' previous-versions groups carry no count)
+                                .when(!self.is_previous_versions(), |d| {
+                                    d.child(div().text_color(p.text_tertiary).child(format!("{n}")))
+                                })
                                 .child(div().flex_1().h(px(1.)).bg(p.divider))
                                 .into_any_element(),
                         );
@@ -6756,6 +7280,12 @@ impl FolderView {
                         .child(div().flex_shrink_0().on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, _| this.icon_hit = true)).child(download_marked(link_marked(
                             faded(match &shell_icon {
                                 Some(im) => img(im.clone()).size(px(16.)).flex_shrink_0().into_any_element(),
+                                // (the items stand for volumes: Windows shows a drive)
+                                None if self.is_previous_versions() => Icon::new(L::HardDrive)
+                                    .size(px(16.))
+                                    .flex_shrink_0()
+                                    .text_color(p.text_secondary)
+                                    .into_any_element(),
                                 None => crate::settings::loading_icon(icons::icon_for(cat), px(16.), theme::kind_color(cat, p.dark), e.is_dir()),
                             }, dim, px(16.)),
                             px(16.),
@@ -6791,7 +7321,16 @@ impl FolderView {
                         .whitespace_nowrap()
                         .overflow_hidden()
                         .text_ellipsis()
-                        .child(Self::held_text(format::datetime(e.modified_ms), cx))
+                        .child(Self::held_text(
+                            // Windows' previous-versions folder shows the snapshot's full date
+                            // and time, whatever the folder's relative-date style is.
+                            if self.is_previous_versions() {
+                                format::datetime_full(e.modified_ms)
+                            } else {
+                                format::datetime(e.modified_ms)
+                            },
+                            cx,
+                        ))
                         .into_any_element()
                     })));
                     cells.extend(show_created.then(|| (ColKey::Created, {
@@ -7767,6 +8306,19 @@ fn tile_cols(avail: f32, min: f32, max: f32, gap: f32) -> u16 {
 }
 
 #[cfg(test)]
+mod home_open_tests {
+    use super::{HomeOpen, home_open_action};
+
+    #[test]
+    fn a_dialogs_recent_file_is_a_choice_not_an_external_open() {
+        assert_eq!(home_open_action(false, true), HomeOpen::Pick, "an Open / Save dialog answers the file");
+        assert_eq!(home_open_action(false, false), HomeOpen::Open, "the file manager opens the file in its app");
+        assert_eq!(home_open_action(true, true), HomeOpen::Navigate, "a folder is walked into in both");
+        assert_eq!(home_open_action(true, false), HomeOpen::Navigate);
+    }
+}
+
+#[cfg(test)]
 mod tile_tests {
     #[test]
     fn a_cut_name_keeps_its_extension() {
@@ -8116,7 +8668,15 @@ fn static_column(
                                 move |_, _, cx| {
                                     if is_dir {
                                         cx.stop_propagation();
-                                        view.update(cx, |_, cx| cx.emit(FolderEvent::OpenInNewTab(Location::Path(target.clone()))));
+                                        view.update(cx, |v, cx| {
+                                            if v.picking {
+                                                v.navigate(Location::Path(target.clone()), cx);
+                                            } else {
+                                                cx.emit(FolderEvent::OpenInNewTab(
+                                                    Location::Path(target.clone()),
+                                                ));
+                                            }
+                                        });
                                     }
                                 }
                             })
@@ -8125,7 +8685,15 @@ fn static_column(
                                 let (dir, name) = (dir.clone(), e.name.to_string());
                                 move |ev: &ClickEvent, _, cx| {
                                     let second = is_second_click(ev.click_count());
-                                    view.update(cx, |v, cx| v.column_row_click(dir.clone(), name.clone(), is_dir, second, cx));
+                                    view.update(cx, |v, cx| {
+                                        v.column_row_click(
+                                            dir.clone(),
+                                            name.clone(),
+                                            is_dir,
+                                            second,
+                                            cx,
+                                        )
+                                    });
                                 }
                             });
                         file_drop_target(row, drop_path, is_dir, &pal).into_any_element()
@@ -8293,6 +8861,26 @@ mod gutter_tests {
     }
 }
 
+/// How many of the leading paths make one filter frame: at most `max_items`, with the JSON of
+/// their strings under `max_bytes`, and always at least one (a single path over the budget still
+/// goes, or it would never be asked about). Pure.
+fn filter_batch_len(paths: &[String], max_items: usize, max_bytes: usize) -> usize {
+    let mut bytes = 0usize;
+    let mut n = 0usize;
+    for p in paths {
+        if n == max_items {
+            break;
+        }
+        let cost = p.len().saturating_add(4);
+        if n > 0 && bytes.saturating_add(cost) > max_bytes {
+            break;
+        }
+        bytes = bytes.saturating_add(cost);
+        n += 1;
+    }
+    n
+}
+
 /// Whether `path` names a `.lnk` shortcut (by its name only).
 fn is_lnk(path: &std::path::Path) -> bool {
     path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"))
@@ -8304,7 +8892,7 @@ pub(crate) fn shortcut_folder(link: &std::path::Path) -> Option<PathBuf> {
 }
 
 /// [`open_in_background`] for a file that may be a shortcut to a folder: that folder is handed to `folder` (to open it in rustyfiles,
-/// as a folder would be), anything else goes to the shell as before. The link is read off the UI thread.
+/// as a folder would be), anything else goes to the shell. The link is read off the UI thread.
 pub(crate) fn open_file_or_link(path: PathBuf, cx: &mut App, folder: impl FnOnce(PathBuf, &mut App) + 'static) {
     if !is_lnk(&path) {
         return open_in_background(path, cx);
@@ -8318,6 +8906,25 @@ pub(crate) fn open_file_or_link(path: PathBuf, cx: &mut App, folder: impl FnOnce
         });
     })
     .detach();
+}
+
+/// What a Home page's recent item does when opened. In a dialog a file is a choice to answer,
+/// not something to hand to another app; a folder is walked into as everywhere else.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HomeOpen {
+    Navigate,
+    Pick,
+    Open,
+}
+
+fn home_open_action(is_dir: bool, picking: bool) -> HomeOpen {
+    if is_dir {
+        HomeOpen::Navigate
+    } else if picking {
+        HomeOpen::Pick
+    } else {
+        HomeOpen::Open
+    }
 }
 
 pub(crate) fn open_in_background(path: PathBuf, cx: &mut App) {
@@ -8429,6 +9036,7 @@ impl Render for FolderView {
                     None => {
                         let images = self.images.clone();
                         let rv = cx.new(|cx| crate::recycle_view::RecycleView::new(images, cx));
+                        self._recycle_sub = Some(cx.observe(&rv, |_, _, cx| cx.notify()));
                         self.recycle = Some(rv.clone());
                         rv
                     }
@@ -9568,5 +10176,73 @@ mod date_group_tests {
             .map(|t| super::relative_day(t.timestamp_millis(), now).0)
             .collect();
         assert!(order.windows(2).all(|w| w[0] < w[1]), "{order:?}");
+    }
+}
+
+#[cfg(test)]
+mod shell_picker_tests {
+    use super::shell_picker_path;
+    use std::path::PathBuf;
+
+    fn child(
+        parsing: &str,
+        fs_path: Option<PathBuf>,
+        is_folder: bool,
+    ) -> rf_win::shellfolder::ShellChild {
+        rf_win::shellfolder::ShellChild {
+            name: "item".into(),
+            parsing: parsing.into(),
+            is_folder,
+            fs_path,
+            size: None,
+            modified_ms: None,
+        }
+    }
+
+    #[test]
+    fn a_shell_item_is_answered_by_its_path_or_parsing_name() {
+        let disk = PathBuf::from(r"C:\Windows\notepad.exe");
+        assert_eq!(
+            shell_picker_path(&child(r"::{x}\notepad.exe", Some(disk.clone()), false)),
+            (disk, false)
+        );
+        let phone = child(r"::{This PC}\\\?\usb#vid_1\IMG_0001.jpg", None, false);
+        assert_eq!(
+            shell_picker_path(&phone),
+            (
+                PathBuf::from(r"::{This PC}\\\?\usb#vid_1\IMG_0001.jpg"),
+                false
+            ),
+            "no path: the parsing name is what the DLL parses back"
+        );
+        let folder = child(r"::{This PC}\\\?\usb#vid_1\DCIM", None, true);
+        assert!(
+            shell_picker_path(&folder).1,
+            "a shell folder stays a folder"
+        );
+    }
+}
+
+#[cfg(test)]
+mod filter_batch_tests {
+    use super::filter_batch_len;
+
+    #[test]
+    fn a_batch_stops_at_the_item_count() {
+        let paths: Vec<String> = (0..25).map(|i| format!(r"C:\f\{i}.txt")).collect();
+        assert_eq!(filter_batch_len(&paths, 20, 1 << 20), 20);
+        assert_eq!(filter_batch_len(&paths, 25, 1 << 20), 25);
+    }
+
+    #[test]
+    fn a_batch_stops_before_the_byte_budget_but_never_empty() {
+        // names of 1 KB: about 1024 per 1 MB, plus JSON overhead
+        let long: Vec<String> = (0..2000).map(|i| format!("{i:0>1020}")).collect();
+        let n = filter_batch_len(&long, 20_000, 1 << 20);
+        assert!(n > 900 && n < 1030, "{n}");
+        // one path over the budget still goes (there would be no other chance)
+        let huge = vec!["x".repeat(2 << 20)];
+        assert_eq!(filter_batch_len(&huge, 20_000, 1 << 20), 1);
+        assert_eq!(filter_batch_len(&[], 20_000, 1 << 20), 0);
     }
 }

@@ -58,6 +58,7 @@ mod ops;
 mod multi_rename;
 mod organizer;
 mod picker;
+mod dialog_mru;
 mod nav_touch;
 mod ui_stall;
 mod places;

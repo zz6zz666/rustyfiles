@@ -2543,5 +2543,18 @@
  "82ae79d8": "Cetak",
  "905d8cd9": "strim video {codec} mentah: ia tiada bekas, jadi tidak boleh dimainkan",
  "0f220cd4": "Jalur ikon bar sisi",
- "4502c7f3": "Apabila dihidupkan, bar sisi dilipat menjadi jalur ikon yang sempit dan terbuka apabila dilalukan tetikus. Anda juga boleh menyeret tepinya untuk bertukar."
+ "4502c7f3": "Apabila dihidupkan, bar sisi dilipat menjadi jalur ikon yang sempit dan terbuka apabila dilalukan tetikus. Anda juga boleh menyeret tepinya untuk bertukar.",
+ "bb87f033": "Fail yang dipilih tidak sepadan dengan jenis fail yang dipilih.",
+ "0d5427f4": "Fail baca sahaja tidak boleh dikembalikan.",
+ "e3399ce8": "Fail sedang digunakan oleh program lain.",
+ "b5cd6b62": "{name} tidak wujud. Adakah anda mahu menciptanya?",
+ "9ac06b66": "Nama fail tidak sah. Ia tidak boleh mengandungi mana-mana aksara ini: \\ / : * ? \" < > |.",
+ "a0ed428f": "Nama fail terlalu panjang.",
+ "047b8381": "Fail tidak dapat dicipta.",
+ "45b612a0": "Fail tidak dapat dicipta. Pastikan anda mempunyai kebenaran untuk menulis ke folder ini.",
+ "8aa21fea": "Folder untuk menyimpan tidak ditemui.",
+ "937a0476": "Tunjukkan versi terdahulu",
+ "1a058cf0": "Sembunyikan folder",
+ "8327e8a6": "Layari folder",
+ "cade5246": "Tidak boleh simpan di sini. Sila pilih lokasi lain."
 }

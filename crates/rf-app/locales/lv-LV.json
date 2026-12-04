@@ -2543,5 +2543,18 @@
  "82ae79d8": "Drukāt",
  "905d8cd9": "neapstrādāta {codec} video straume: tai nav konteinera, tāpēc to nevar atskaņot",
  "0f220cd4": "Sānjoslas ikonu josla",
- "4502c7f3": "Ieslēgts, sānjoslu sakļauj šaurā ikonu joslā, kas izslīd, kad uzvedat virs tās peles rādītāju. Varat arī vilkt tās malu, lai pārslēgtu."
+ "4502c7f3": "Ieslēgts, sānjoslu sakļauj šaurā ikonu joslā, kas izslīd, kad uzvedat virs tās peles rādītāju. Varat arī vilkt tās malu, lai pārslēgtu.",
+ "bb87f033": "Atlasītā datne neatbilst atlasītajam datnes tipam.",
+ "0d5427f4": "Tikai lasāmas datnes nevar atgriezt.",
+ "e3399ce8": "Datni izmanto cita programma.",
+ "b5cd6b62": "Datne {name} neeksistē. Vai vēlaties to izveidot?",
+ "9ac06b66": "Datnes nosaukums nav derīgs. Tajā nedrīkst būt neviena no šīm rakstzīmēm: \\ / : * ? \" < > |.",
+ "a0ed428f": "Datnes nosaukums ir pārāk garš.",
+ "047b8381": "Datni neizdevās izveidot.",
+ "45b612a0": "Datni neizdevās izveidot. Pārliecinieties, vai jums ir atļauja rakstīt šajā mapē.",
+ "8aa21fea": "Mapē saglabāšanai nav atrasta.",
+ "937a0476": "Rādīt iepriekšējās versijas",
+ "1a058cf0": "Slēpt mapes",
+ "8327e8a6": "Pārlūkot mapes",
+ "cade5246": "Šeit nevar saglabāt. Lūdzu, izvēlieties citu vietu."
 }

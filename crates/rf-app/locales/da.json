@@ -2543,5 +2543,18 @@
  "82ae79d8": "Udskriv",
  "905d8cd9": "en rå {codec}-videostrøm: den har ingen beholder, så den kan ikke afspilles",
  "0f220cd4": "Sidepanelets ikonskinne",
- "4502c7f3": "Når den er til, skrumper sidepanelet til en smal ikonskinne, der glider ud, når musen peger på den. Du kan også trække i kanten for at skifte."
+ "4502c7f3": "Når den er til, skrumper sidepanelet til en smal ikonskinne, der glider ud, når musen peger på den. Du kan også trække i kanten for at skifte.",
+ "bb87f033": "Den valgte fil svarer ikke til den valgte filtype.",
+ "0d5427f4": "Skrivebeskyttede filer kan ikke returneres.",
+ "e3399ce8": "Filen bruges af et andet program.",
+ "b5cd6b62": "{name} findes ikke. Vil du oprette den?",
+ "9ac06b66": "Filnavnet er ugyldigt. Det må ikke indeholde nogen af disse tegn: \\ / : * ? \" < > |.",
+ "a0ed428f": "Filnavnet er for langt.",
+ "047b8381": "Filen kunne ikke oprettes.",
+ "45b612a0": "Filen kunne ikke oprettes. Sørg for, at du har tilladelse til at skrive i denne mappe.",
+ "8aa21fea": "Mappen, der skal gemmes i, blev ikke fundet.",
+ "937a0476": "Vis tidligere versioner",
+ "1a058cf0": "Skjul mapper",
+ "8327e8a6": "Gennemse mapper",
+ "cade5246": "Kan ikke gemme her. Vælg en anden placering."
 }
