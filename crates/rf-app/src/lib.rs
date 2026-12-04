@@ -227,27 +227,56 @@ pub(crate) fn dialog_registration(mode: DialogReg) -> anyhow::Result<bool> {
     let root = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or_else(|| anyhow::anyhow!("no LOCALAPPDATA"))?).join("rustyfiles").join("dialog");
     // nothing of ours registered and no copies kept: nothing to follow, and no folder is made (issue 657: the portable copy made
     // %LocalAppData%\rustyfiles at every start)
-    if mode == DialogReg::Follow && !root.exists() && !reg::any_ours(reg::CLASSES) {
+    let registered = reg::any_ours(reg::CLASSES) || reg::any_ours(reg::CLASSES_X86);
+    if mode == DialogReg::Follow && !root.exists() && !registered {
         return Ok(false);
     }
     let _ = std::fs::create_dir_all(&root);
     let _lock = FileLock::take(&root.join(".lock"));
-    let dll = if mode == DialogReg::Enable || reg::any_ours(reg::CLASSES) { dialog_copy(&root) } else { None };
-    let mut changed = match (mode, &dll) {
-        (DialogReg::Enable, Some(dll)) => {
+    let copies = if mode == DialogReg::Enable || registered { dialog_copies(&root) } else { DialogCopies::default() };
+    let mut changed = false;
+    match mode {
+        DialogReg::Enable => {
+            let dll = copies.x64.as_deref().ok_or_else(|| anyhow::anyhow!("{} could not be copied from next to rustyfiles.exe", reg::DLL_NAME))?;
             reg::enable(dll, reg::CLASSES)?;
-            true
+            changed = true;
+            if let Some(dll86) = copies.x86.as_deref() {
+                reg::enable(dll86, reg::CLASSES_X86)?;
+            } else {
+                log::warn!("file dialogs: {} is not next to rustyfiles.exe; 32-bit apps keep Windows' dialog", reg::DLL_NAME_X86);
+            }
         }
-        (DialogReg::Enable, None) => anyhow::bail!("{} could not be copied from next to rustyfiles.exe", reg::DLL_NAME),
-        (DialogReg::Follow, Some(dll)) => reg::point_to(dll, reg::CLASSES),
-        (DialogReg::Follow, None) => false,
-    };
-    if reg::drop_dangling(reg::CLASSES) {
-        log::warn!("file dialogs: the registered DLL is gone; Windows' own dialog is back");
-        changed = true;
+        DialogReg::Follow if registered => {
+            // While the dialogs are on, this build's copy is registered in both views. A partial state
+            // (an older version registered only the 64-bit view) is completed when the x86 DLL is here.
+            let follow = |root: &str, dll: &str| {
+                if reg::is_enabled(root) {
+                    reg::point_to(dll, root)
+                } else {
+                    reg::enable(dll, root).is_ok()
+                }
+            };
+            if let Some(dll) = copies.x64.as_deref() {
+                changed |= follow(reg::CLASSES, dll);
+            }
+            if let Some(dll86) = copies.x86.as_deref() {
+                changed |= follow(reg::CLASSES_X86, dll86);
+            }
+        }
+        DialogReg::Follow => {}
     }
-    let mut keep: Vec<PathBuf> = reg::registered_paths(reg::CLASSES).iter().filter_map(|p| std::path::Path::new(p).parent().map(PathBuf::from)).collect();
-    keep.extend(dll.as_deref().and_then(|d| std::path::Path::new(d).parent().map(PathBuf::from)));
+    for view in [reg::CLASSES, reg::CLASSES_X86] {
+        if reg::drop_dangling(view) {
+            log::warn!("file dialogs: the registered DLL is gone; Windows' own dialog is back");
+            changed = true;
+        }
+    }
+    let mut keep: Vec<PathBuf> = [reg::CLASSES, reg::CLASSES_X86]
+        .iter()
+        .flat_map(|view| reg::registered_paths(view).into_iter())
+        .filter_map(|p| std::path::Path::new(&p).parent().map(PathBuf::from))
+        .collect();
+    keep.extend([copies.x64.as_deref(), copies.x86.as_deref()].into_iter().flatten().filter_map(|d| std::path::Path::new(d).parent().map(PathBuf::from)));
     delete_old_copies(&root, &keep);
     Ok(changed)
 }
@@ -296,15 +325,58 @@ mod dialog_copy_tests {
         drop(held);
         let _ = std::fs::remove_dir_all(&root);
     }
+
+    #[test]
+    fn both_bitness_copies_get_a_folder_and_a_sidecar_of_their_own() {
+        let dir = std::env::temp_dir().join(format!("rf-dlgcopies-both-{}", std::process::id()));
+        let root = dir.join("dialog");
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("rustyfiles.exe");
+        std::fs::write(&exe, b"exe").unwrap();
+        std::fs::write(dir.join(rf_win::dialog_reg::DLL_NAME), b"x64").unwrap();
+        std::fs::write(dir.join(rf_win::dialog_reg::DLL_NAME_X86), b"x86").unwrap();
+        let copies = super::dialog_copies_at(&root, Some(&exe));
+        let x64 = std::path::PathBuf::from(copies.x64.expect("the 64-bit copy"));
+        let x86 = std::path::PathBuf::from(copies.x86.expect("the 32-bit copy"));
+        assert_ne!(x64, x86, "the two architectures never share a file");
+        assert_eq!(std::fs::read(&x64).unwrap(), b"x64");
+        assert_eq!(std::fs::read(&x86).unwrap(), b"x86");
+        for copy in [&x64, &x86] {
+            let sidecar = std::fs::read_to_string(copy.parent().unwrap().join("rustyfiles-exe.txt")).unwrap();
+            assert_eq!(sidecar, exe.display().to_string());
+        }
+        // both are registered now: neither folder is cleaned up
+        super::delete_old_copies(&root, &[x64.parent().unwrap().to_path_buf(), x86.parent().unwrap().to_path_buf()]);
+        assert!(x64.exists() && x86.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
-/// This build's copy of the dialog DLL under `root` (made when missing), with `rustyfiles-exe.txt` beside it.
-fn dialog_copy(root: &std::path::Path) -> Option<String> {
-    let exe = std::env::current_exe().ok()?;
-    let src = exe.with_file_name(rf_win::dialog_reg::DLL_NAME);
+/// This build's copies of the dialog DLL under `root` (made when missing), with `rustyfiles-exe.txt` beside each.
+#[derive(Default)]
+struct DialogCopies {
+    x64: Option<String>,
+    x86: Option<String>,
+}
+
+fn dialog_copies(root: &std::path::Path) -> DialogCopies {
+    let exe = std::env::current_exe().ok();
+    dialog_copies_at(root, exe.as_deref())
+}
+
+fn dialog_copies_at(root: &std::path::Path, exe: Option<&std::path::Path>) -> DialogCopies {
+    use rf_win::dialog_reg::{DLL_NAME, DLL_NAME_X86};
+    let Some(exe) = exe else { return DialogCopies::default() };
+    DialogCopies { x64: dialog_copy(root, exe, DLL_NAME, ""), x86: dialog_copy(root, exe, DLL_NAME_X86, "-x86") }
+}
+
+/// Copies `name` (next to this exe) into a folder of its own under `root`, as `rustyfiles_dialog.dll`:
+/// apps keep the registered copy loaded, so a build keeps its own and an update never replaces a loaded one.
+fn dialog_copy(root: &std::path::Path, exe: &std::path::Path, name: &str, suffix: &str) -> Option<String> {
+    let src = exe.with_file_name(name);
     let meta = std::fs::metadata(&src).ok()?;
     let stamp = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
-    let dir = root.join(format!("{}-{:x}-{:x}", env!("CARGO_PKG_VERSION"), meta.len(), stamp));
+    let dir = root.join(format!("{}-{:x}-{:x}{suffix}", env!("CARGO_PKG_VERSION"), meta.len(), stamp));
     let dst = dir.join(rf_win::dialog_reg::DLL_NAME);
     if !dst.exists() {
         std::fs::create_dir_all(&dir).ok()?;
@@ -929,7 +1001,10 @@ pub fn main() {
                 Err(e) => log::warn!("file dialogs: {e:#}"),
             }
         }
-        FILE_DIALOGS.store(rf_win::dialog_reg::is_enabled(rf_win::dialog_reg::CLASSES), std::sync::atomic::Ordering::Relaxed);
+        FILE_DIALOGS.store(
+            rf_win::dialog_reg::is_enabled_any(rf_win::dialog_reg::CLASSES, rf_win::dialog_reg::CLASSES_X86),
+            std::sync::atomic::Ordering::Relaxed,
+        );
         DEFAULT_FM.store(
             rf_win::default_fm::is_enabled(rf_win::default_fm::CLASSES),
             std::sync::atomic::Ordering::Relaxed,

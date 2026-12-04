@@ -89,6 +89,7 @@ fn before_uninstall() {
         let _ = rf_win::default_fm::disable(classes);
     }
     let _ = rf_win::dialog_reg::disable(rf_win::dialog_reg::CLASSES);
+    let _ = rf_win::dialog_reg::disable(rf_win::dialog_reg::CLASSES_X86);
     // "rustyfiles as the Windows shell": the next sign-in starts Explorer again, and so does this session when we were its shell
     // (issue 1086: the value stayed and named a file the uninstall had deleted)
     if rf_win::shell_switch::undo_for_uninstall() {

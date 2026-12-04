@@ -16,11 +16,13 @@
       <include path="x64/rustyfiles-shellguard.exe" />
       <include path="x64/rustyfiles-elevated.exe" />
       <include path="x64/rustyfiles_dialog.dll" />
+      <include path="x64/rustyfiles_dialog_x86.dll" />
       <include path="arm64/rustyfiles.exe" />
       <include path="arm64/directlook.exe" />
       <include path="arm64/rustyfiles-shellguard.exe" />
       <include path="arm64/rustyfiles-elevated.exe" />
       <include path="arm64/rustyfiles_dialog.dll" />
+      <include path="arm64/rustyfiles_dialog_x86.dll" />
       <for-each>
         <authenticode-sign />
       </for-each>

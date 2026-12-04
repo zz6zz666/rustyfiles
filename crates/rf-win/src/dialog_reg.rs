@@ -1,12 +1,18 @@
 //! "rustyfiles in Open / Save dialogs": registers rustyfiles_dialog.dll (crates/rf-dialog) as the
 //! COM server of Windows' FileOpenDialog and FileSaveDialog classes, per user (HKCU, no admin).
-//! Apps running as administrator don't read per-user COM registrations and keep Windows' own
-//! dialog; so do 32-bit apps (nothing is registered under WOW6432Node).
+//! 64-bit apps read `Software\Classes\CLSID`; 32-bit apps read the WOW64 view,
+//! `Software\Classes\WOW6432Node\CLSID`, and load the x86 DLL registered there. Apps running as
+//! administrator don't read per-user COM registrations and keep Windows' own dialog.
 
 use windows_registry::CURRENT_USER;
 
 pub const CLASSES: &str = r"Software\Classes";
+/// The registry view 32-bit processes read: under WOW64 redirection a 32-bit app looks for a
+/// per-user in-process server here, never at the 64-bit key above (and vice versa).
+pub const CLASSES_X86: &str = r"Software\Classes\WOW6432Node";
 pub const DLL_NAME: &str = "rustyfiles_dialog.dll";
+/// The 32-bit build shipped beside the 64-bit one (the two can't share a file name).
+pub const DLL_NAME_X86: &str = "rustyfiles_dialog_x86.dll";
 const CLSIDS: [&str; 2] = ["{DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7}", "{C0B4E2F3-BA21-4773-8DBA-335EC946EB8B}"];
 
 fn server_key(classes_root: &str, clsid: &str) -> String {
@@ -18,7 +24,8 @@ fn registered(classes_root: &str, clsid: &str) -> Option<String> {
 }
 
 fn ours(path: &str) -> bool {
-    path.to_lowercase().ends_with(DLL_NAME)
+    let path = path.to_lowercase();
+    path.ends_with(DLL_NAME) || path.ends_with(DLL_NAME_X86)
 }
 
 /// Points both classes at `dll`.
@@ -61,6 +68,12 @@ pub fn drop_dangling(classes_root: &str) -> bool {
 
 pub fn is_enabled(classes_root: &str) -> bool {
     CLSIDS.iter().all(|c| registered(classes_root, c).is_some_and(|p| ours(&p)))
+}
+
+/// Whether the dialogs are on: both classes registered in either view (a partial state still
+/// means the setting is on; the app completes it at the next start).
+pub fn is_enabled_any(classes_root: &str, classes_x86_root: &str) -> bool {
+    is_enabled(classes_root) || is_enabled(classes_x86_root)
 }
 
 /// While enabled: registers `dll` if the registration points anywhere else (a newer build, a
@@ -116,6 +129,28 @@ mod tests {
         disable(&root).unwrap();
         assert!(registered(&root, CLSIDS[0]).is_some());
         let _ = CURRENT_USER.remove_tree(format!(r"Software\rustyfiles-dlg-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_64_and_32_bit_views_are_registered_separately() {
+        let root = format!(r"Software\rustyfiles-dlg-test-{}-views", std::process::id());
+        let classes = format!(r"{root}\Classes");
+        let classes_x86 = format!(r"{root}\Classes\WOW6432Node");
+        let dir = std::env::temp_dir().join(format!("rf-dlg-views-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dll = dir.join(DLL_NAME);
+        std::fs::write(&dll, b"x").unwrap();
+        let dll = dll.to_string_lossy().into_owned();
+        enable(&dll, &classes).unwrap();
+        assert!(is_enabled(&classes));
+        assert!(!is_enabled(&classes_x86), "the 32-bit view stays untouched");
+        enable(&dll, &classes_x86).unwrap();
+        assert!(is_enabled(&classes) && is_enabled(&classes_x86));
+        disable(&classes_x86).unwrap();
+        assert!(is_enabled(&classes) && !is_enabled(&classes_x86));
+        disable(&classes).unwrap();
+        let _ = CURRENT_USER.remove_tree(&root);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

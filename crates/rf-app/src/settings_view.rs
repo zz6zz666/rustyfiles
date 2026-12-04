@@ -4900,11 +4900,18 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             }
             std::thread::spawn(move || {
                 let classes = rf_win::dialog_reg::CLASSES;
-                let r = if dialogs_on { rf_win::dialog_reg::disable(classes) } else { crate::dialog_registration(crate::DialogReg::Enable).map(|_| ()) };
+                let r = if dialogs_on {
+                    rf_win::dialog_reg::disable(classes).and_then(|_| rf_win::dialog_reg::disable(rf_win::dialog_reg::CLASSES_X86))
+                } else {
+                    crate::dialog_registration(crate::DialogReg::Enable).map(|_| ())
+                };
                 if let Err(e) = r {
                     log::warn!("file dialogs: {e:#}");
                 }
-                crate::FILE_DIALOGS.store(rf_win::dialog_reg::is_enabled(classes), std::sync::atomic::Ordering::Relaxed);
+                crate::FILE_DIALOGS.store(
+                    rf_win::dialog_reg::is_enabled_any(classes, rf_win::dialog_reg::CLASSES_X86),
+                    std::sync::atomic::Ordering::Relaxed,
+                );
             });
             window.refresh();
         }),
