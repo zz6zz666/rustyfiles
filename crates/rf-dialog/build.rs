@@ -3,7 +3,15 @@
 // branch ref are watched instead of the index (watching the index rebuilt this on every build).
 fn main() {
     #[cfg(windows)]
-    version_resource("rustyfiles Open and Save dialogs", "rustyfiles_dialog.dll");
+    {
+        // (the x86 build ships beside the 64-bit one and can't share its file name)
+        let file = if std::env::var("CARGO_CFG_TARGET_ARCH").is_ok_and(|a| a == "x86") {
+            "rustyfiles_dialog_x86.dll"
+        } else {
+            "rustyfiles_dialog.dll"
+        };
+        version_resource("rustyfiles Open and Save dialogs", file);
+    }
     let git = |args: &[&str]| {
         std::process::Command::new("git")
             .arg("--no-optional-locks")

@@ -107,14 +107,21 @@ pub fn apply_import(text: String, dialogs: Option<bool>, take_programs: bool, cx
     let classes = rf_win::dialog_reg::CLASSES;
     // the file's Open / Save dialog choice, when it has one (issue 432); switching them on only when the programs were taken
     if let Some(want) = dialogs
-        && want != rf_win::dialog_reg::is_enabled(classes)
+        && want != rf_win::dialog_reg::is_enabled_any(classes, rf_win::dialog_reg::CLASSES_X86)
         && (!want || take_programs)
     {
-        let r = if want { crate::dialog_registration(crate::DialogReg::Enable).map(|_| ()) } else { rf_win::dialog_reg::disable(classes) };
+        let r = if want {
+            crate::dialog_registration(crate::DialogReg::Enable).map(|_| ())
+        } else {
+            rf_win::dialog_reg::disable(classes).and_then(|_| rf_win::dialog_reg::disable(rf_win::dialog_reg::CLASSES_X86))
+        };
         if let Err(e) = r {
             log::warn!("import: Open / Save dialogs: {e:#}");
         }
-        crate::FILE_DIALOGS.store(rf_win::dialog_reg::is_enabled(classes), std::sync::atomic::Ordering::Relaxed);
+        crate::FILE_DIALOGS.store(
+            rf_win::dialog_reg::is_enabled_any(classes, rf_win::dialog_reg::CLASSES_X86),
+            std::sync::atomic::Ordering::Relaxed,
+        );
     }
     if let Ok(new) = crate::settings::Settings::parse_lenient_pub(&text) {
         crate::settings::update(cx, |s| {
