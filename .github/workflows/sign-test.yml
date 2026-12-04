@@ -28,12 +28,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-pc-windows-msvc
+          targets: aarch64-pc-windows-msvc, i686-pc-windows-msvc
       - uses: Swatinem/rust-cache@v2
       - name: Build
         run: cargo build --release -p rf-app -p rf-dialog -p rf-shellguard
       - name: Build (ARM64)
         run: cargo build --release --target aarch64-pc-windows-msvc -p rf-app -p rf-dialog -p rf-shellguard
+      - name: Build (32-bit dialog DLL)
+        run: cargo build --release -p rf-dialog --target i686-pc-windows-msvc
       - name: Version
         id: v
         shell: pwsh
@@ -48,6 +50,9 @@ jobs:
           $a = 'target/aarch64-pc-windows-msvc/release'
           Copy-Item target/release/rustyfiles.exe, target/release/directlook.exe, target/release/rustyfiles-shellguard.exe, target/release/rustyfiles_dialog.dll unsigned-binaries/x64
           Copy-Item "$a/rustyfiles.exe", "$a/directlook.exe", "$a/rustyfiles-shellguard.exe", "$a/rustyfiles_dialog.dll" unsigned-binaries/arm64
+          # the same x86 build in both (32-bit apps load it through WOW6432Node)
+          Copy-Item target/i686-pc-windows-msvc/release/rustyfiles_dialog.dll unsigned-binaries/x64/rustyfiles_dialog_x86.dll
+          Copy-Item target/i686-pc-windows-msvc/release/rustyfiles_dialog.dll unsigned-binaries/arm64/rustyfiles_dialog_x86.dll
       - name: Upload binaries for signing
         id: unsigned-binaries
         # v7.0.2, pinned to its commit

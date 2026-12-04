@@ -43,7 +43,7 @@ jobs:
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           toolchain: stable
-          targets: ${{ matrix.rust-target }}
+          targets: ${{ matrix.rust-target }}, i686-pc-windows-msvc
       - name: Build cache
         # v2, pinned to its commit
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
@@ -55,12 +55,16 @@ jobs:
         # (rf-shellguard: the small program that puts Explorer's taskbar back if the dock dies; without it the dock leaves the taskbar alone)
         # (--locked: the release is built from Cargo.lock as committed, the way CI builds ARM64, and stops if the lock is out of date)
         run: cargo build --release --locked ${{ matrix.target-args }} -p rf-app -p rf-dialog -p rf-shellguard
+      - name: 32-bit dialog DLL
+        # (32-bit apps load it through WOW6432Node; the same x86 build goes into both architectures' packages)
+        run: cargo build --release --locked -p rf-dialog --target i686-pc-windows-msvc
       - name: Collect files
         shell: pwsh
         run: |
           New-Item -ItemType Directory ${{ matrix.dir }} | Out-Null
           $a = '${{ matrix.out }}'
           Copy-Item "$a/rustyfiles.exe", "$a/directlook.exe", "$a/rustyfiles-shellguard.exe", "$a/rustyfiles_dialog.dll", LICENSE ${{ matrix.dir }}
+          Copy-Item target/i686-pc-windows-msvc/release/rustyfiles_dialog.dll "${{ matrix.dir }}/rustyfiles_dialog_x86.dll"
       - name: Upload
         # v7.0.2, pinned to its commit
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

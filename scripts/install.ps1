@@ -46,10 +46,12 @@ if ($Uninstall) {
     }
     Remove-Item "HKCU:\Software\rustyfiles" -Recurse -Force -ErrorAction SilentlyContinue
     Remove-ItemProperty "HKCU:\Software\RegisteredApplications" -Name "rustyfiles" -ErrorAction SilentlyContinue
-    # Open/Save dialogs: Windows' own come back (only our registrations go)
-    foreach ($c in '{DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7}', '{C0B4E2F3-BA21-4773-8DBA-335EC946EB8B}') {
-        if ((Get-ItemProperty "$classes\CLSID\$c\InprocServer32" -ErrorAction SilentlyContinue).'(default)' -like "*rustyfiles_dialog.dll") {
-            Remove-Item "$classes\CLSID\$c" -Recurse -Force -ErrorAction SilentlyContinue
+    # Open/Save dialogs: Windows' own come back (only our registrations go; 64- and 32-bit views)
+    foreach ($view in $classes, "$classes\WOW6432Node") {
+        foreach ($c in '{DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7}', '{C0B4E2F3-BA21-4773-8DBA-335EC946EB8B}') {
+            if ((Get-ItemProperty "$view\CLSID\$c\InprocServer32" -ErrorAction SilentlyContinue).'(default)' -like "*rustyfiles_dialog*.dll") {
+                Remove-Item "$view\CLSID\$c" -Recurse -Force -ErrorAction SilentlyContinue
+            }
         }
     }
     Remove-Item $startMenu, $desktopLnk -ErrorAction SilentlyContinue
@@ -64,17 +66,22 @@ if ($zip) {
     $exe = Join-Path $PSScriptRoot "rustyfiles.exe"
     $dlExe = Join-Path $PSScriptRoot "directlook.exe"
     $dll = Join-Path $PSScriptRoot "rustyfiles_dialog.dll"
+    $dllX86 = Join-Path $PSScriptRoot "rustyfiles_dialog_x86.dll"
     $guard = Join-Path $PSScriptRoot "rustyfiles-shellguard.exe"
 } else {
     if (-not $NoBuild) {
         Push-Location $root
         cargo build --release -p rf-app -p rf-dialog -p rf-shellguard
         if ($LASTEXITCODE -ne 0) { Pop-Location; throw "The build failed." }
+        # 32-bit apps load the x86 build of the dialog DLL (through WOW6432Node)
+        cargo build --release -p rf-dialog --target i686-pc-windows-msvc
+        if ($LASTEXITCODE -ne 0) { Pop-Location; throw "The 32-bit dialog build failed (rustup target add i686-pc-windows-msvc)." }
         Pop-Location
     }
     $exe = Join-Path $root "target\release\rustyfiles.exe"
     $dlExe = Join-Path $root "target\release\directlook.exe"
     $dll = Join-Path $root "target\release\rustyfiles_dialog.dll"
+    $dllX86 = Join-Path $root "target\i686-pc-windows-msvc\release\rustyfiles_dialog.dll"
     # (the Dock hides Windows' taskbar through it, and gives it back if the Dock stops: issue 445)
     $guard = Join-Path $root "target\release\rustyfiles-shellguard.exe"
 }
@@ -99,12 +106,23 @@ if (Test-Path $guard) {
 } else { Write-Warning "rustyfiles-shellguard.exe not found: without it the Dock cannot hide Windows' taskbar" }
 # The dialog DLL may be loaded in running apps (when Open/Save dialogs are on): a loaded DLL
 # can't be overwritten but can be renamed. Apps keep the old one; new dialogs load the new.
-Get-ChildItem $dest -Filter "rustyfiles_dialog.old-*.dll" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+Get-ChildItem $dest -Filter "rustyfiles_dialog*.old-*.dll" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
 $dllDest = Join-Path $dest "rustyfiles_dialog.dll"
 try { Copy-Item $dll $dllDest -Force -ErrorAction Stop }
 catch {
     Rename-Item $dllDest ("rustyfiles_dialog.old-{0}.dll" -f [DateTime]::Now.Ticks) -ErrorAction Stop
     Copy-Item $dll $dllDest -Force -ErrorAction Stop
+}
+# the 32-bit dialog DLL (32-bit apps load it through WOW6432Node)
+if (Test-Path $dllX86) {
+    $dllX86Dest = Join-Path $dest "rustyfiles_dialog_x86.dll"
+    try { Copy-Item $dllX86 $dllX86Dest -Force -ErrorAction Stop }
+    catch {
+        Rename-Item $dllX86Dest ("rustyfiles_dialog_x86.old-{0}.dll" -f [DateTime]::Now.Ticks) -ErrorAction Stop
+        Copy-Item $dllX86 $dllX86Dest -Force -ErrorAction Stop
+    }
+} else {
+    Write-Warning "rustyfiles_dialog_x86.dll not found: 32-bit apps keep Windows' Open/Save dialog"
 }
 
 # Windows caches an exe's display name; drop ours so a new FileDescription shows up

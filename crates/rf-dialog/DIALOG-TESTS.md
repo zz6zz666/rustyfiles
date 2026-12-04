@@ -33,7 +33,9 @@ The real wrapper serves `FileOpenDialog` in the test process; the same test bina
 again with `--pick <pipe>`, plays the picker over the real pipe protocol
 (`tests/support/mock_picker.rs`). No GPUI window is involved. The installed registration can
 be checked without another app: `control_probe --registered` gets the class from HKCU through
-`CoCreateInstance`, as an app does (the default probe serves this build in-process).
+`CoCreateInstance`, as an app does (the default probe serves this build in-process). The suite
+also runs as the 32-bit build (`cargo test -p rf-dialog --target i686-pc-windows-msvc`), which
+32-bit apps load through the WOW64 view `Software\Classes\WOW6432Node\CLSID`.
 
 Asserts, for the scripted user actions:
 
@@ -458,9 +460,6 @@ choice while its list is closed) (`tools/dialog-smoke/keyboard.ps1`).
 
 ## 5. Known deviations and open edges
 
-- 32-bit apps keep Windows' dialog: the registration is per-user and only under the 64-bit
-  `Software\Classes\CLSID` view. The x86 `rustyfiles_dialog.dll` builds and its in-process
-  semantics match, but the app does not register or package it under `WOW6432Node` yet.
 - ACL denial, a disconnected network, a cloud placeholder and a special device have no picker
   check of their own: Windows' dialog defines no separate behavior for them. When
   `FOS_FILEMUSTEXIST` / `FOS_PATHMUSTEXIST` / `FOS_FORCEFILESYSTEM` happens to catch one, the

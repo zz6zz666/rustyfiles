@@ -13,6 +13,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: i686-pc-windows-msvc
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: test
@@ -20,6 +22,9 @@ jobs:
           save-if: false
       - name: Test
         run: cargo test --workspace
+      - name: Test the 32-bit dialog DLL
+        # (the in-process COM semantics on x86; 32-bit apps load this build through WOW6432Node)
+        run: cargo test -p rf-dialog --target i686-pc-windows-msvc
 
   build:
     # The release build on a runner of its own, beside the tests: after them on the same runner it added ~20 minutes to every run
@@ -32,6 +37,7 @@ jobs:
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           toolchain: stable
+          targets: i686-pc-windows-msvc
       - name: Build cache
         # v2, pinned to its commit
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
@@ -40,6 +46,9 @@ jobs:
           save-if: false
       - name: Release build
         run: cargo build --release -p rf-app -p rf-dialog
+      - name: 32-bit dialog DLL
+        # (32-bit apps load it through WOW6432Node, beside the 64-bit one)
+        run: cargo build --release -p rf-dialog --target i686-pc-windows-msvc
 
   build-arm64:
     # Windows on ARM: cross-compiled on the x64 runner, so it is built but not tested (the tests above cover the shared code).
@@ -49,13 +58,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-pc-windows-msvc
+          targets: aarch64-pc-windows-msvc, i686-pc-windows-msvc
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: release-arm64
           save-if: false
       - name: Release build (ARM64)
         run: cargo build --release --locked --target aarch64-pc-windows-msvc -p rf-app -p rf-dialog -p rf-shellguard
+      - name: 32-bit dialog DLL
+        # (the ARM64 package carries it too: 32-bit x86 apps run emulated on Windows on ARM)
+        run: cargo build --release --locked -p rf-dialog --target i686-pc-windows-msvc
       - uses: actions/upload-artifact@v4
         with:
           name: rustyfiles-arm64
