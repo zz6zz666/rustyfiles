@@ -15,6 +15,11 @@ pub mod proto;
 #[cfg_attr(test, allow(dead_code))]
 mod ipc;
 
+/// Programs that ask Windows' old dialog APIs (`GetOpenFileName`, `SHBrowseForFolder`) never load
+/// the COM class: this hook pulls the DLL into them and points those imports at the picker.
+#[cfg(windows)]
+mod legacy;
+
 /// One line to `%LOCALAPPDATA%/rustyfiles/dialog.log` (kept under 256 KB): which app asked,
 /// whether rustyfiles answered, and how the app read the result. For diagnosing apps.
 pub(crate) fn log(line: &str) {
@@ -554,7 +559,7 @@ mod com {
         }
     }
 
-    fn exe_name() -> String {
+    pub(crate) fn exe_name() -> String {
         std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default()
     }
 
@@ -2746,12 +2751,12 @@ mod com {
         "taskhostw.exe",
     ];
 
-    fn is_shell(exe: &str) -> bool {
+    pub(crate) fn is_shell(exe: &str) -> bool {
         SHELL.iter().any(|s| exe.eq_ignore_ascii_case(s))
     }
 
     /// The first of [`HOOKED_BY`] loaded in this process.
-    fn hooked_by() -> Option<String> {
+    pub(crate) fn hooked_by() -> Option<String> {
         HOOKED_BY.iter().find(|m| unsafe { GetModuleHandleW(**m) }.is_ok()).map(|m| wstr(m))
     }
 

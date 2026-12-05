@@ -742,7 +742,17 @@ fn shell_place_bounded(arg: &str, limit: std::time::Duration) -> Option<rf_win::
 pub(crate) fn start_mark(step: &str) {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if *ON.get_or_init(|| std::env::var_os("RUSTYFILES_TRACE_START").is_some()) {
-        eprintln!("start: {step} at {} ms", rf_win::process_age_ms());
+        let line = format!("{} start: {step} at {} ms\n", std::process::id(), rf_win::process_age_ms());
+        // A picker's stderr goes nowhere (windows_subsystem), and the DLL starts it: the file is
+        // how `--pick` latency is measured.
+        if let Some(dir) = std::env::var_os("LOCALAPPDATA") {
+            use std::io::Write as _;
+            let path = PathBuf::from(dir).join("rustyfiles").join("start-trace.log");
+            if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                let _ = file.write_all(line.as_bytes());
+            }
+        }
+        eprintln!("{line}");
     }
 }
 
