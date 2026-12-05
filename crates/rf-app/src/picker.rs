@@ -2256,6 +2256,7 @@ fn open_window(
     cx: &mut App,
 ) {
     crate::preview_trace::process_facts("picker: window requested");
+    dialog_log(&format!("app picker: window requested at {} ms", rf_win::process_age_ms()));
     let key = app_key(&req);
     // `ClearClientData`: the dialog's last folder is forgotten (as Windows forgets its cache)
     if req.clear_client_data {
@@ -2346,6 +2347,7 @@ fn open_window(
         }
         dialog_log(&format!("app picker: owner topmost: {}, window topmost: {}", owner != 0 && rf_win::window::is_topmost(owner), rf_win::window::is_topmost(hwnd)));
         rf_win::window::bring_to_front(hwnd);
+        dialog_log(&format!("app picker: shown at {} ms", rf_win::process_age_ms()));
         if owner != 0 {
             // setting the owner did not move us above it (see raise_above_owner)
             dialog_log(&format!("app picker: shown, above its owner: {:?}", rf_win::window::is_above(hwnd, owner)));

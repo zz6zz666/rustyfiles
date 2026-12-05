@@ -11,7 +11,9 @@ name = "rustyfiles_dialog"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-windows.workspace = true
+# the old dialog APIs' types (OPENFILENAME) for the in-process legacy hook, and the logon
+# launcher's per-user registration read / local-time log line
+windows = { workspace = true, features = ["Win32_UI_Controls_Dialogs", "Win32_System_Registry", "Win32_System_SystemInformation"] }
 windows-core = "0.62"
 serde.workspace = true
 serde_json.workspace = true

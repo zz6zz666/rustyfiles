@@ -2080,11 +2080,14 @@ impl Settings {
             FileRead::Read(s) => *s,
             FileRead::Missing | FileRead::Bad => Settings::default(),
         };
+        crate::start_mark("settings parsed");
         // what the file held, as a save would write it: the base of every later save's "what did THIS process change" (settings_merge.rs).
         // Taken before the migration, so a migrated value counts as this process's change and is written.
         *BASELINE.lock() = toml::Table::try_from(&s).ok();
         s.migrate();
+        crate::start_mark("settings migrated");
         s.apply_side_effects();
+        crate::start_mark("settings effects");
         s
     }
 
@@ -2220,6 +2223,7 @@ impl Settings {
         rf_win::dock::layout::set_radius(self.dock_corner_radius as f32);
         rf_win::dock::preview::set_size(self.dock_preview_size.max(1) as f32 / 100.0);
         sync_name_index(self.name_index, &self.index_excluded, self.index_hard_drives, &self.index_drives, &self.index_clouds);
+        crate::start_mark("settings: name index");
         crate::i18n::set(self.language);
         crate::aliases::set(self.folder_aliases.clone());
         crate::quick_search::set_include_hidden(self.show_hidden);
@@ -2230,14 +2234,17 @@ impl Settings {
         // (a text that is no colour is no colour: Windows' accent)
         rf_win::accent::set_override(rf_win::accent::parse_hex(&self.accent_color));
         crate::background::sync_tray(self.run_in_background);
+        crate::start_mark("settings: tray");
         crate::background::sync_explorer_catch(self.catch_explorer_windows);
         crate::themes::set(&self.theme_folder);
+        crate::start_mark("settings: theme");
         rf_win::thumb_disk::configure(
             local_data_dir().map(|d| d.join("thumbcache")),
             self.thumb_disk_cache,
             rf_core::thumbcache::disk_limit_mb(self.thumb_disk_mb) as u64,
         );
         crate::quick_search::sync(self);
+        crate::start_mark("settings: quick search");
         // (the system's own short date and time for the "System" style and older dates, issue 59; set once)
         rf_core::format::set_system_format(rf_win::datefmt::short_date_time);
         rf_core::format::set_system_date(rf_win::datefmt::short_date);
@@ -2306,6 +2313,7 @@ impl Settings {
         if std::env::var_os("RUSTYFILES_RENDERER").is_none() {
             gpui_windows::hybrid::set_mode(renderer_mode(self.renderer, crate::background::DOCK_PROCESS.load(Ordering::Relaxed)));
         }
+        crate::start_mark("settings: side effects done");
     }
 
     /// Writes the settings file: only what THIS process changed since it read the file, on top of what the file holds now (a change
@@ -2816,8 +2824,9 @@ theme = \"dark\"
 fn sync_name_index(on: bool, excluded: &[String], hard_drives: bool, drives: &[String], clouds: &[String]) {
     use std::sync::atomic::{AtomicU8, Ordering};
     // DirectLook reads these settings too: the index is rustyfiles' (a second indexer would walk
-    // every drive again and write the same index files)
-    if crate::background::side_process() {
+    // every drive again and write the same index files). An Open/Save window never searches with
+    // the index, and it is short-lived.
+    if crate::background::side_process() || std::env::args().nth(1).as_deref() == Some("--pick") {
         return;
     }
     // 0 = not decided yet, 1 = off, 2 = on

@@ -12,8 +12,9 @@ use windows::Win32::Storage::FileSystem::{
 };
 use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::System::LibraryLoader::{GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, GetModuleFileNameW, GetModuleHandleExW};
+use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
 use windows::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeClientProcessId, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT};
-use windows::Win32::System::Threading::{CreateEventW, GetCurrentProcessId};
+use windows::Win32::System::Threading::{CreateEventW, GetCurrentProcess, GetCurrentProcessId, OpenProcessToken};
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, ASFW_ANY, DispatchMessageW, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_REMOVE, PeekMessageW, PostQuitMessage, QS_ALLINPUT,
     TranslateMessage, WM_QUIT,
@@ -41,6 +42,30 @@ fn own_dir() -> Option<PathBuf> {
             return None;
         }
         PathBuf::from(String::from_utf16_lossy(&buf[..n])).parent().map(|p| p.to_path_buf())
+    }
+}
+
+/// Whether this process runs elevated. An elevated host's picker cannot hand its request to a
+/// running rustyfiles of another integrity: Everything's Open dialog waited the full connect
+/// timeout and fell back to Windows' dialog. Such a picker gets an instance of its own.
+fn elevated() -> bool {
+    unsafe {
+        let mut token = HANDLE::default();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
+            return false;
+        }
+        let mut elevation = TOKEN_ELEVATION::default();
+        let mut length = 0u32;
+        let ok = GetTokenInformation(
+            token,
+            TokenElevation,
+            Some(&mut elevation as *mut TOKEN_ELEVATION as *mut c_void),
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            &mut length,
+        )
+        .is_ok();
+        let _ = CloseHandle(token);
+        ok && elevation.TokenIsElevated != 0
     }
 }
 
@@ -237,6 +262,10 @@ pub fn pick(
         let _ = AllowSetForegroundWindow(ASFW_ANY);
         let mut command = std::process::Command::new(&exe);
         command.args(["--pick", &name]);
+        // an elevated host cannot hand the pick to the running, lower-integrity instance
+        if elevated() {
+            command.env("RUSTYFILES_MULTI_INSTANCE", "1");
+        }
         // A DLL registered straight from a build tree (`target\release`): the picker must be this
         // build, not the installed one a fresh launch would forward to (and the pipe's other end
         // would not be this exe). An installed DLL and app always come as one version.

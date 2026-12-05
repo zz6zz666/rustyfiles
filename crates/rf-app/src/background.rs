@@ -66,7 +66,9 @@ pub fn sync_explorer_catch(on: bool) {
 
 /// Settings changed: the tray icon is there exactly while background mode is on.
 pub fn sync_tray(on: bool) {
-    if side_process() {
+    // An Open/Save window never owns the tray icon. Worse, `announce` below waits up to a second for
+    // the main app's presence: the picker's settings load took 1.0 s in that wait, every dialog.
+    if side_process() || std::env::args().nth(1).as_deref() == Some("--pick") {
         return;
     }
     if TRAY_ON.swap(on, Ordering::Relaxed) == on {
