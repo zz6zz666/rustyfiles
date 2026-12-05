@@ -56,13 +56,13 @@ mod com {
     use windows::Win32::UI::Shell::Common::{COMDLG_FILTERSPEC, ITEMIDLIST};
     use windows::Win32::UI::Shell::PropertiesSystem::{
         GPS_READWRITE, IPropertyDescription, IPropertyDescriptionList, IPropertyStore, PSCoerceToCanonicalValue, PSCreateMemoryPropertyStore,
-        PSGetPropertyKeyFromName, SHGetPropertyStoreFromParsingName,
+        PDTF_ISINNATE, PSGetPropertyKeyFromName, SHGetPropertyStoreFromParsingName,
     };
     use windows::Win32::UI::Shell::*;
     use windows::Win32::System::Ole::IOleWindow;
     use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
-    use windows::core::{GUID, HRESULT, IUnknown, Interface, PCWSTR, PWSTR, Ref, Result, implement, w};
-    use windows_core::{BOOL as WBOOL, IUnknownImpl as _};
+    use windows::core::{GUID, HRESULT, IUnknown, Interface, PCWSTR, PWSTR, Ref, Result, implement, interface, w};
+    use windows_core::{BOOL as WBOOL, IUnknownImpl as _, IUnknown_Vtbl};
 
     use crate::proto::{
         CDCS_ENABLEDVISIBLE, CollectedProperty, Control, ControlItem, ControlKind, DialogAnswer, Filter, Mode, PickEvent, PickUpdate, Place,
@@ -204,6 +204,35 @@ mod com {
         // VT_I2, VT_I4, VT_R4, VT_R8, VT_DATE, VT_BOOL, VT_I1, VT_UI1, VT_UI2, VT_UI4, VT_I8,
         // VT_UI8, VT_INT, VT_UINT, VT_LPSTR, VT_LPWSTR, VT_FILETIME, VT_VECTOR | VT_LPWSTR
         matches!(vt, 2..=5 | 7 | 11 | 16..=23 | 30 | 31 | 64 | 0x101F)
+    }
+
+    /// One collected field, or none where Windows' dialog gives no field: a property whose type has
+    /// no text form, or an innate (read-only) one. A hosted picker's default list carries
+    /// `System.Security.EncryptionOwners`, which is innate; Windows' dialog does not offer a field
+    /// for it, and neither does ours.
+    fn collected_property(desc: &IPropertyDescription, properties: Option<&IPropertyStore>) -> Option<CollectedProperty> {
+        let vt = unsafe { desc.GetPropertyType() }.ok()?;
+        if !collected_type_supported(vt) {
+            return None;
+        }
+        let flags = unsafe { desc.GetTypeFlags(PDTF_ISINNATE) }.ok()?;
+        if flags.contains(PDTF_ISINNATE) {
+            return None;
+        }
+        let canonical = pwstr_string(unsafe { desc.GetCanonicalName() });
+        if canonical.is_empty() {
+            return None;
+        }
+        let label = pwstr_string(unsafe { desc.GetDisplayName() });
+        let invitation = pwstr_string(unsafe { desc.GetEditInvitation() });
+        let value = properties.and_then(|s| property_string(s, &canonical)).unwrap_or_default();
+        Some(CollectedProperty {
+            canonical: canonical.clone(),
+            label: if label.is_empty() { canonical } else { label },
+            invitation,
+            value,
+            vt: u32::from(vt),
+        })
     }
 
     /// The `PROPVARIANT` for what the user typed into a collected field of type `vt`: the
@@ -514,9 +543,13 @@ mod com {
     }
 
     /// RF_DIALOG_TRACE=1: every call the app makes, to dialog.log (diagnosing an app).
-    fn trace(call: &str) {
+    fn trace_on() -> bool {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *ON.get_or_init(|| std::env::var_os("RF_DIALOG_TRACE").is_some()) {
+        *ON.get_or_init(|| std::env::var_os("RF_DIALOG_TRACE").is_some())
+    }
+
+    fn trace(call: &str) {
+        if trace_on() {
             crate::log(&format!("call {call}"));
         }
     }
@@ -590,10 +623,25 @@ mod com {
         client_guid: String,
         /// `ClearClientData`: the remembered folder is forgotten when the picker opens.
         clear_client_data: bool,
+        /// `IFileDialogPrivate_W10`'s options, if Windows' dialog under the wrapper has no private interface to keep them.
+        private_options: u32,
+    }
+
+    /// Windows' private extension of the file dialog (undocumented, Windows 10 and later), the part of it
+    /// apps use directly: FreeCAD's Save dialog reads and sets its options to stop filter lists from showing
+    /// every extension. The methods are passed on to Windows' dialog; our picker has its own controls, so
+    /// hiding or enabling Windows' ones changes nothing it shows. PickerHost.exe gets Windows' own object
+    /// for this IID instead: its private interface keeps growing methods (see `REAL_DIALOGS`).
+    #[interface("9EA5491C-89C8-4BEF-93D3-7F665FB82A33")]
+    unsafe trait IFileDialogPrivateW10: IUnknown {
+        fn HideControlsForHostedPickerProviderApp(&self) -> HRESULT;
+        fn EnableControlsForHostedPickerProviderApp(&self) -> HRESULT;
+        fn GetPrivateOptions(&self, options: *mut u32) -> HRESULT;
+        fn SetPrivateOptions(&self, options: u32) -> HRESULT;
     }
 
     // not agile: Windows' dialog answers no to IAgileObject and IMarshal, so apps in another apartment get COM's proxy as they do with it
-    #[implement(IFileOpenDialog, IFileSaveDialog, IFileDialog2, IFileDialogCustomize, IOleWindow, windows::Win32::System::Ole::IObjectWithSite, Agile = false)]
+    #[implement(IFileOpenDialog, IFileSaveDialog, IFileDialog2, IFileDialogCustomize, IOleWindow, windows::Win32::System::Ole::IObjectWithSite, IFileDialogPrivateW10, Agile = false)]
     pub struct Dialog {
         save: bool,
         real: IFileDialog,
@@ -633,7 +681,7 @@ mod com {
     }
 
     /// The interfaces a [`Dialog`] has a table for, with the number of entries in each.
-    const TABLES: [(GUID, usize); 7] = [
+    const TABLES: [(GUID, usize); 8] = [
         (IUnknown::IID, size_of::<windows_core::IInspectable_Vtbl>() / size_of::<usize>()),
         (IFileOpenDialog::IID, size_of::<IFileOpenDialog_Vtbl>() / size_of::<usize>()),
         (IFileSaveDialog::IID, size_of::<IFileSaveDialog_Vtbl>() / size_of::<usize>()),
@@ -641,12 +689,71 @@ mod com {
         (IFileDialogCustomize::IID, size_of::<IFileDialogCustomize_Vtbl>() / size_of::<usize>()),
         (IOleWindow::IID, size_of::<windows::Win32::System::Ole::IOleWindow_Vtbl>() / size_of::<usize>()),
         (windows::Win32::System::Ole::IObjectWithSite::IID, size_of::<windows::Win32::System::Ole::IObjectWithSite_Vtbl>() / size_of::<usize>()),
+        (IFileDialogPrivateW10::IID, size_of::<IFileDialogPrivateW10_Vtbl>() / size_of::<usize>()),
     ];
 
     /// Our copies of the tables, one per original: `[original table, QueryInterface without IInspectable, the rest of the original]`.
     static COPIES: std::sync::Mutex<Vec<(usize, usize)>> = std::sync::Mutex::new(Vec::new());
 
-    /// QueryInterface of the copied tables: no to IInspectable, the original's answer otherwise.
+    /// The dialog object Windows' class made for each of ours, by each interface pointer we hand out.
+    /// PickerHost.exe's private picker interfaces live on Windows' object and are far larger than the
+    /// few an app sees (`IFileDialogPrivate_W10` keeps growing methods); it gets Windows' own.
+    /// (raw pointers: the map outlives apartments, and COM calls stay on the dialog's own)
+    static REAL_DIALOGS: std::sync::Mutex<Vec<(usize, usize)>> = std::sync::Mutex::new(Vec::new());
+
+    fn real_for(this: *mut c_void) -> Option<IUnknown> {
+        let map = REAL_DIALOGS.lock().unwrap_or_else(|e| e.into_inner());
+        map.iter().rev().find(|(p, _)| *p == this as usize).map(|&(_, real)| {
+            // the map keeps one reference; the caller gets its own
+            let borrowed = unsafe { IUnknown::from_raw(real as *mut c_void) };
+            let owned = borrowed.clone();
+            std::mem::forget(borrowed);
+            owned
+        })
+    }
+
+    fn register_real(this: *const c_void, real: &IUnknown) {
+        let mut map = REAL_DIALOGS.lock().unwrap_or_else(|e| e.into_inner());
+        let owned = real.clone();
+        map.push((this as usize, owned.as_raw() as usize));
+        std::mem::forget(owned); // the map holds the reference now
+        // (a short memory: dialogs are made one at a time, and a stale address must not win)
+        if map.len() > 32 {
+            for (_, old) in map.drain(..16) {
+                drop(unsafe { IUnknown::from_raw(old as *mut c_void) });
+            }
+        }
+    }
+
+    thread_local! {
+        /// While `make` probes its own interfaces: those probes must get our objects, not Windows' ones.
+        static IN_MAKE: Cell<bool> = const { Cell::new(false) };
+    }
+
+    fn is_picker_host() -> bool {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| exe_name().eq_ignore_ascii_case("PickerHost.exe"))
+    }
+
+    /// The interfaces an app drives the dialog through: PickerHost gets ours for these, so `Show` opens
+    /// rustyfiles. Everything else (Windows' private picker interfaces and whatever else its object has)
+    /// it gets from Windows' object, untouched.
+    fn is_public_dialog_interface(iid: &GUID) -> bool {
+        [
+            IUnknown::IID,
+            IFileDialog::IID,
+            IFileOpenDialog::IID,
+            IFileSaveDialog::IID,
+            IFileDialog2::IID,
+            IFileDialogCustomize::IID,
+            IOleWindow::IID,
+            windows::Win32::System::Ole::IObjectWithSite::IID,
+        ]
+        .contains(iid)
+    }
+
+    /// QueryInterface of the copied tables: no to IInspectable, PickerHost's private interfaces from
+    /// Windows' dialog object, the original's answer otherwise.
     unsafe extern "system" fn query_without_inspectable(this: *mut c_void, iid: *const GUID, out: *mut *mut c_void) -> HRESULT {
         unsafe {
             if !iid.is_null() && *iid == windows::core::IInspectable::IID {
@@ -655,10 +762,27 @@ mod com {
                 }
                 return E_NOINTERFACE;
             }
+            let in_make = IN_MAKE.with(|c| c.get());
+            if !in_make && !iid.is_null() && !out.is_null() && is_picker_host() && !is_public_dialog_interface(&*iid) {
+                if let Some(real) = real_for(this) {
+                    let hr = real.query(iid, out);
+                    if trace_on() {
+                        crate::log(&format!("qi real {:?} -> {:08X}", *iid, hr.0));
+                    }
+                    if hr.is_ok() {
+                        return hr;
+                    }
+                }
+            }
             let table = *(this as *const *const usize);
             let original = *table.sub(1) as *const usize;
             let query: unsafe extern "system" fn(*mut c_void, *const GUID, *mut *mut c_void) -> HRESULT = std::mem::transmute(*original);
-            query(this, iid, out)
+            let hr = query(this, iid, out);
+            if trace_on() {
+                let iid = if iid.is_null() { "null".to_string() } else { format!("{:?}", *iid) };
+                crate::log(&format!("qi {iid} -> {:08X}", hr.0));
+            }
+            hr
         }
     }
 
@@ -666,13 +790,31 @@ mod com {
     /// WinRT layer (CsWinRT) wraps an IInspectable as a WinRT object that then won't cast to IFileOpenDialog (issue 589,
     /// SyncFolders: "Invalid cast from 'WinRT.IInspectable'"). So each of its tables is swapped for a copy that says no to it.
     fn make(save: bool) -> Result<IUnknown> {
-        let unk: IUnknown = Dialog::new(save)?.into();
+        let dialog = Dialog::new(save)?;
+        let real: IUnknown = dialog.real.cast::<IUnknown>()?;
+        let unk: IUnknown = dialog.into();
+        struct InMake(bool);
+        impl InMake {
+            fn new() -> Self {
+                IN_MAKE.with(|c| c.set(true));
+                Self(true)
+            }
+        }
+        impl Drop for InMake {
+            fn drop(&mut self) {
+                if self.0 {
+                    IN_MAKE.with(|c| c.set(false));
+                }
+            }
+        }
+        let _in_make = InMake::new();
         let mut copies = COPIES.lock().unwrap_or_else(|e| e.into_inner());
         for (iid, len) in TABLES {
             let mut slot = std::ptr::null_mut();
             if unsafe { unk.query(&iid, &mut slot) }.is_err() || slot.is_null() {
                 continue;
             }
+            register_real(slot as *const c_void, &real);
             // the reference the query added goes back at once: `unk` keeps the object alive
             let field = unsafe { IUnknown::from_raw(slot) }.as_raw() as *mut usize;
             let table = unsafe { *field };
@@ -784,24 +926,9 @@ mod com {
             let count = unsafe { list.GetCount() }.unwrap_or(0);
             for i in 0..count {
                 let Ok(desc) = (unsafe { list.GetAt::<IPropertyDescription>(i) }) else { continue };
-                let Ok(vt) = (unsafe { desc.GetPropertyType() }) else { continue };
-                if !collected_type_supported(vt) {
-                    continue;
+                if let Some(field) = collected_property(&desc, properties.as_ref()) {
+                    out.push(field);
                 }
-                let canonical = pwstr_string(unsafe { desc.GetCanonicalName() });
-                if canonical.is_empty() {
-                    continue;
-                }
-                let label = pwstr_string(unsafe { desc.GetDisplayName() });
-                let invitation = pwstr_string(unsafe { desc.GetEditInvitation() });
-                let value = properties.as_ref().and_then(|s| property_string(s, &canonical)).unwrap_or_default();
-                out.push(CollectedProperty {
-                    canonical: canonical.clone(),
-                    label: if label.is_empty() { canonical } else { label },
-                    invitation,
-                    value,
-                    vt: u32::from(vt),
-                });
             }
             out
         }
@@ -1505,6 +1632,44 @@ mod com {
             self.st.borrow_mut().navigation_root = root.clone();
             self.notify(PickUpdate::NavigationRoot { root });
             unsafe { self.real.cast::<IFileDialog2>()?.SetNavigationRoot(i) }
+        }
+    }
+
+    // FreeCAD's Ctrl+O / Ctrl+S asks the dialog for this (see the interface); Windows' dialog has it,
+    // ours answers and passes each call on (a hosted picker gets Windows' own object instead).
+    impl IFileDialogPrivateW10_Impl for Dialog_Impl {
+        // (a hosted picker app tells Windows' dialog to hide its own controls and draw them itself; our
+        // picker has its own either way. Passed on, Windows' Enable crashes on a dialog that no picker
+        // provider app hosts, so these two are answered here and not sent down.)
+        unsafe fn HideControlsForHostedPickerProviderApp(&self) -> HRESULT {
+            trace("HideControlsForHostedPickerProviderApp");
+            S_OK
+        }
+        unsafe fn EnableControlsForHostedPickerProviderApp(&self) -> HRESULT {
+            trace("EnableControlsForHostedPickerProviderApp");
+            S_OK
+        }
+        unsafe fn GetPrivateOptions(&self, options: *mut u32) -> HRESULT {
+            trace("GetPrivateOptions");
+            if options.is_null() {
+                return E_POINTER;
+            }
+            match self.real.cast::<IFileDialogPrivateW10>() {
+                Ok(private) => unsafe { private.GetPrivateOptions(options) },
+                Err(_) => {
+                    // (Windows' dialog under this one predates the interface: keep the value ourselves)
+                    unsafe { *options = self.st.borrow().private_options };
+                    S_OK
+                }
+            }
+        }
+        unsafe fn SetPrivateOptions(&self, options: u32) -> HRESULT {
+            trace("SetPrivateOptions");
+            self.st.borrow_mut().private_options = options;
+            match self.real.cast::<IFileDialogPrivateW10>() {
+                Ok(private) => unsafe { private.SetPrivateOptions(options) },
+                Err(_) => S_OK,
+            }
         }
     }
 
@@ -2408,6 +2573,48 @@ mod com {
             assert!(dialog.cast::<IFileDialog2>().is_ok() && dialog.cast::<windows::Win32::System::Ole::IObjectWithSite>().is_ok());
         }
 
+        /// A hosted picker's default collected list carries System.Security.EncryptionOwners, an
+        /// innate (read-only) property: Windows' dialog gives no field for it, and ours must not either.
+        #[test]
+        fn an_innate_property_gets_no_collected_field() {
+            use windows::Win32::UI::Shell::PropertiesSystem::PSGetPropertyDescriptionByName;
+            unsafe {
+                let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            }
+            let description = |name: &str| {
+                let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+                let mut ptr = std::ptr::null_mut();
+                unsafe { PSGetPropertyDescriptionByName(PCWSTR(wide.as_ptr()), &IPropertyDescription::IID, &mut ptr) }.unwrap();
+                unsafe { IPropertyDescription::from_raw(ptr) }
+            };
+            assert!(collected_property(&description("System.Security.EncryptionOwners"), None).is_none());
+            let title = collected_property(&description("System.Title"), None).expect("a writable text property has a field");
+            assert_eq!(title.canonical, "System.Title");
+            assert_eq!(title.vt, u32::from(VT_LPWSTR.0));
+        }
+
+        /// FreeCAD asks Windows' dialog for its private options; ours answers them too. (A hosted
+        /// picker gets Windows' own object for this and its other private interfaces, see `REAL_DIALOGS`.)
+        #[test]
+        fn windows_private_dialog_options_interface_is_answered() {
+            unsafe {
+                let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            }
+            // Windows' own layout: IUnknown then these four, nothing else
+            assert_eq!(size_of::<IFileDialogPrivateW10_Vtbl>(), 7 * size_of::<usize>());
+            let dialog: IFileSaveDialog = Dialog::new(true).unwrap().into();
+            let private = dialog.cast::<IFileDialogPrivateW10>().expect("the private interface");
+            let mut before = 0u32;
+            assert_eq!(unsafe { private.GetPrivateOptions(&mut before) }, S_OK);
+            const FDPO_DONT_FORCE_SHOW_EXTS: u32 = 0x10;
+            assert_eq!(unsafe { private.SetPrivateOptions(before | FDPO_DONT_FORCE_SHOW_EXTS) }, S_OK);
+            let mut after = 0u32;
+            assert_eq!(unsafe { private.GetPrivateOptions(&mut after) }, S_OK);
+            assert_eq!(after & FDPO_DONT_FORCE_SHOW_EXTS, FDPO_DONT_FORCE_SHOW_EXTS);
+            assert_eq!(unsafe { private.HideControlsForHostedPickerProviderApp() }, S_OK);
+            assert_eq!(unsafe { private.EnableControlsForHostedPickerProviderApp() }, S_OK);
+        }
+
         #[test]
         fn a_wpf_app_reads_the_picked_path_in_on_file_ok() {
             unsafe {
@@ -2613,9 +2820,6 @@ mod com {
     }
 
     /// Apps that get Windows' own dialog object, untouched (not wrapped), whatever they do with it.
-    /// * PickerHost.exe shows the dialog for packaged apps' FileSavePicker / FileOpenPicker (Snipping Tool's Save as). It drives
-    ///   Windows' dialog through a private interface ({9EA5491C-89C8-4BEF-93D3-7F665FB82A33}) we can't pass on, and fails the pick
-    ///   without it.
     /// * SLDWORKS.exe: SolidWorks' "Save as PDF" failed with the wrapper in between, although Windows' dialog itself was shown (it adds
     ///   its own controls) (issue 163: "Corrupts the ability of my CAD software from being able to save a drawing as a pdf").
     /// * WindowsTerminal.exe: Terminal crashed a few seconds after its icon picker opened rustyfiles' window (issue 1162: Windows 11
@@ -2623,7 +2827,10 @@ mod com {
     ///   XAML's, while our window was up and the app's thread waited in Show). The same calls made by a plain program here pick and
     ///   return normally, so it is something of Terminal's XAML while its UI thread pumps inside our Show. Until that is found, Terminal
     ///   keeps Windows' dialog.
-    const UNTOUCHED: [&str; 3] = ["PickerHost.exe", "SLDWORKS.exe", "WindowsTerminal.exe"];
+    ///
+    /// PickerHost.exe (packaged apps' FileSavePicker / FileOpenPicker, Snipping Tool's Save as) used to be here too: it gets
+    /// our dialog object now, and the private picker interfaces it asks for from Windows' own object (see `REAL_DIALOGS`).
+    const UNTOUCHED: [&str; 2] = ["SLDWORKS.exe", "WindowsTerminal.exe"];
 
     /// Modules other programs put into every app that hook Windows' dialog object: where one is loaded, the app gets Windows' own
     /// class straight from comdlg32.dll (not even our factory), so the object it hooks is the one it expects.
