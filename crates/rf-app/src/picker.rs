@@ -3810,6 +3810,7 @@ pub(crate) fn footer(
     ws: &mut Workspace,
     s: &Rc<PickSession>,
     p: &Palette,
+    side_used: f32,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) -> AnyElement {
@@ -3983,16 +3984,25 @@ pub(crate) fn footer(
     let rem = window.rem_size();
     let panel = controls_panel(s, keyed, p, rem, cx);
     let command = command_controls(s, keyed, p, rem, cx);
-    // `SetCollectedProperties`: a label and a field per property, under the file type, as
-    // Windows' Save dialog puts them.
-    let property_rows: Vec<AnyElement> = s
+    // `SetCollectedProperties`: a label and a field per property, above the bottom row. The fields
+    // flow across the strip: up to three of a comfortable width per row, all the same width, and the
+    // fields that do not fit start a new row. (Windows flows its own too; its field sizes are its own,
+    // so the width and the count here are this strip's.)
+    const FIELD_GAP: f32 = 12.;
+    const MIN_FIELD: f32 = 300.;
+    // (the strip starts after the sidebar and has 16 px of its own on both sides)
+    let available = (f32::from(window.bounds().size.width) - side_used - 32.).max(0.);
+    let columns = (((available + FIELD_GAP) / (MIN_FIELD + FIELD_GAP)).floor() as usize).clamp(1, 3);
+    let field_width = ((available - FIELD_GAP * (columns - 1) as f32) / columns as f32).max(MIN_FIELD);
+    let mut property_fields: Vec<AnyElement> = s
         .prop_fields()
         .into_iter()
         .enumerate()
         .map(|(i, (label, input))| {
             let focused = keyed == Some(Keyed::Property(i));
             h_flex()
-                .w_full()
+                .w(px(field_width))
+                .flex_shrink_0()
                 .gap_2()
                 .items_center()
                 // (the field shows the caret while it has the keyboard; the ring is the stop)
@@ -4016,11 +4026,15 @@ pub(crate) fn footer(
                 .into_any_element()
         })
         .collect();
-    // The strip's rows follow Windows' Save dialog: name, then the file type, then the collected
-    // property fields, then the bottom action row with rustyfiles' own switches and Open / Save.
-    // Without collected fields the file type shares the bottom row, as Windows' Open dialog does
-    // (and as this strip did before the property fields were added): their bottoms line up. With
-    // fields the type stays above them; the switches and the buttons stay at the bottom.
+    let mut property_rows: Vec<AnyElement> = Vec::new();
+    while !property_fields.is_empty() {
+        let take = columns.min(property_fields.len());
+        let row: Vec<AnyElement> = property_fields.drain(..take).collect();
+        property_rows.push(h_flex().w_full().gap_3().items_start().children(row).into_any_element());
+    }
+    // The strip's rows: name, then the collected property fields, then the bottom action row. The file
+    // type stays in that bottom row with rustyfiles' own switches and Open / Save, as Windows' Open
+    // dialog places it: a property field must not push it up into the middle of the strip.
     let split = split_dropdown(&s);
     // Windows' split Open / Save list carries its own previous-versions command for one
     // selected file-system item (a file or a folder).
@@ -4036,7 +4050,7 @@ pub(crate) fn footer(
     }
     // The pin and the "Windows dialog" button are rustyfiles' own window switches, not
     // `IFileDialogCustomize` controls: no app layout may move them. They always go in the bottom
-    // action row, even when collected property fields put the file type on a row of its own.
+    // action row, with the file type and Open / Save.
     let mut left_parts: Vec<AnyElement> = Vec::new();
     // Windows' own Save dialog has this switch at the bottom left; a plain Open dialog does not.
     if shows_browse_folders(s.req.mode) {
@@ -4064,31 +4078,16 @@ pub(crate) fn footer(
     let cancel_control = button("pick-cancel", cancel_label, false, keyed == Some(Keyed::Cancel))
         .on_click(cx.listener(|ws, _, window, _| cancel(ws, window)))
         .into_any_element();
-    let (type_row, action_row) = if property_rows.is_empty() {
-        let row = h_flex()
-            .w_full()
-            .gap_3()
-            .items_center()
-            .children(left_parts)
-            .children(type_parts)
-            .child(div().flex_1())
-            .children(command)
-            .child(ok_control)
-            .child(cancel_control);
-        (None, row)
-    } else {
-        let type_row = h_flex().w_full().gap_3().items_center().children(type_parts).child(div().flex_1());
-        let action_row = h_flex()
-            .w_full()
-            .gap_3()
-            .items_center()
-            .children(left_parts)
-            .child(div().flex_1())
-            .children(command)
-            .child(ok_control)
-            .child(cancel_control);
-        (Some(type_row), action_row)
-    };
+    let action_row = h_flex()
+        .w_full()
+        .gap_3()
+        .items_center()
+        .children(left_parts)
+        .children(type_parts)
+        .child(div().flex_1())
+        .children(command)
+        .child(ok_control)
+        .child(cancel_control);
     v_flex()
         .w_full()
         .flex_shrink_0()
@@ -4101,7 +4100,6 @@ pub(crate) fn footer(
         .bg(p.bar_bg)
         .children(panel)
         .child(name_row)
-        .children(type_row)
         .children(property_rows)
         .child(action_row)
         // (the strip's own focus target: when the keyboard is on one of its controls, typing
