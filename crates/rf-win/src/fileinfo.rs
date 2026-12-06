@@ -1,9 +1,14 @@
 //! Facts for the Properties window: times, attributes, size on disk, default app. Blocking
 //! (disk / registry): call off the UI thread.
 
+use std::ffi::c_void;
 use std::os::windows::fs::MetadataExt;
 use std::path::Path;
 
+use windows::Win32::Foundation::{ERROR_MORE_DATA, NO_ERROR};
+use windows::Win32::NetworkManagement::WNet::{
+    UNIVERSAL_NAME_INFO_LEVEL, UNIVERSAL_NAME_INFOW, WNetGetUniversalNameW,
+};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, DecryptFileW, EncryptFileW, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_READONLY, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAGS_AND_ATTRIBUTES,
     FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, GetCompressedFileSizeW, GetDiskFreeSpaceW, GetVolumeInformationW, GetVolumePathNameW,
@@ -277,6 +282,174 @@ pub fn set_encrypted(path: &Path, on: bool) -> std::io::Result<()> {
     }
 }
 
+/// The file-system name of the volume holding `path` ("NTFS", "exFAT", …). Blocking on a
+/// network path.
+pub fn volume_filesystem(path: &Path) -> Option<String> {
+    let w = wide(path);
+    let mut root = [0u16; 261];
+    if unsafe { GetVolumePathNameW(PCWSTR(w.as_ptr()), &mut root) }.is_err() {
+        return None;
+    }
+    let mut fs = [0u16; 261];
+    if unsafe {
+        GetVolumeInformationW(PCWSTR(root.as_ptr()), None, None, None, None, Some(&mut fs))
+    }
+    .is_err()
+    {
+        return None;
+    }
+    Some(from_wide(&fs))
+}
+
+/// Whether Windows' file dialog offers "Show previous versions" for `path`: its volume is
+/// NTFS and the item is a normal local file-system item. Cloud placeholders (offline /
+/// recall-on-open / recall-on-data-access, such as an online-only WPS cloud file) do not get
+/// the command; a plain reparse point (a junction, or a cloud file Windows keeps on this
+/// device and still tags as a reparse point) does. Measured with `--native`: a local NTFS
+/// file and a junction have it, while an online-only WPS cloud file on the same C: volume and
+/// files on FAT/exFAT do not. A shell item without a path never reaches here.
+pub fn supports_previous_versions(path: &Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    if !previous_versions_attributes_allow(meta.file_attributes()) {
+        return false;
+    }
+    volume_filesystem(path).is_some_and(|fs| fs.eq_ignore_ascii_case("NTFS"))
+}
+
+/// FILE_ATTRIBUTE_OFFLINE, FILE_ATTRIBUTE_RECALL_ON_OPEN, FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS.
+/// A cloud placeholder carries these; Windows' dialog leaves its previous-versions command out
+/// even when the volume is NTFS. FILE_ATTRIBUTE_REPARSE_POINT alone is not a reason to leave it
+/// out: a junction, and a WPS cloud file Windows keeps on this device, both keep that bit and
+/// both get the command (measured with `--native`).
+fn previous_versions_attributes_allow(attrs: u32) -> bool {
+    attrs & (0x1000 | 0x4_0000 | 0x40_0000) == 0
+}
+
+/// The shell folder Windows' dialog navigates to for "Show previous versions".
+pub const PREVIOUS_VERSIONS_RESULTS: &str = "::{A3C3D402-E56C-4033-95F7-4885E80B0111}";
+
+/// Whether `parsing` is a previous-versions results location. Windows lets its own system
+/// command reach this folder even when `SetNavigationRoot` limits the app's navigation; the
+/// picker's root check must not refuse it.
+pub fn is_previous_versions_parsing(parsing: &str) -> bool {
+    parsing
+        .get(..PREVIOUS_VERSIONS_RESULTS.len())
+        .is_some_and(|p| p.eq_ignore_ascii_case(PREVIOUS_VERSIONS_RESULTS))
+}
+
+/// The shell location Windows' dialog navigates to when its "Show previous versions" item is
+/// chosen: the Previous Versions Results folder's query for `path`. Native builds
+/// `::{A3C3D402-E56C-4033-95F7-4885E80B0111},Attributes:0013=<attrs>&UNC=<path>&IsLocal:000b=-1&Name=<name>&`
+/// (measured with `--probe-folder`); the local drive is addressed through its administrative
+/// share, `\\localhost\C$\...`. Value escaping is not a URL: spaces, Chinese, `#`, `$`, `+` and
+/// `,` stay literal, while `%`, `&`, `=`, `;` and `\` become `%XX` (measured with names that
+/// contain each).
+pub fn previous_versions_parsing_name(path: &Path) -> Option<String> {
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    let attrs = meta.file_attributes();
+    previous_versions_attributes_allow(attrs).then_some(())?;
+    let name = path.file_name()?.to_string_lossy();
+    let unc = previous_versions_unc(path)?;
+    let is_local = previous_versions_is_local(path);
+    Some(format!(
+        "{PREVIOUS_VERSIONS_RESULTS},Attributes:0013={attrs}&UNC={}&IsLocal:000b={is_local}&Name={}&",
+        previous_versions_escape(&unc),
+        previous_versions_escape(&name)
+    ))
+}
+
+/// Native sets `IsLocal:000b=-1` for a local drive path and `0` for a UNC path (measured with
+/// `--probe-folder` over `\\localhost\C$`). A drive letter that is a mapped network drive is a
+/// network path too.
+fn previous_versions_is_local(path: &Path) -> &'static str {
+    if path.to_string_lossy().starts_with(r"\\") || mapped_drive_unc(path).is_some() {
+        "0"
+    } else {
+        "-1"
+    }
+}
+
+/// A local drive path as the administrative share native uses in the previous-versions query;
+/// an existing UNC path stays as it is, and a mapped drive is resolved to the share it names.
+fn previous_versions_unc(path: &Path) -> Option<String> {
+    let s = path.to_string_lossy();
+    if s.starts_with(r"\\") {
+        return Some(s.into_owned());
+    }
+    if let Some(unc) = mapped_drive_unc(path) {
+        return Some(unc);
+    }
+    let bytes = s.as_bytes();
+    if bytes.len() >= 3 && bytes[1] == b':' && matches!(bytes[2], b'\\' | b'/') {
+        let drive = s[..1].to_ascii_uppercase();
+        return Some(format!("\\\\localhost\\{drive}${}", &s[2..]));
+    }
+    None
+}
+
+/// The UNC path of a path on a mapped network drive (`Z:\x` → `\\server\share\x`). A local
+/// drive or a path that is not connected answers `None`.
+fn mapped_drive_unc(path: &Path) -> Option<String> {
+    let w = wide(path);
+    // (Windows 11 answers ERROR_INVALID_PARAMETER for a null buffer, though the documentation
+    // says that form asks for the size; start with a real buffer and grow it on ERROR_MORE_DATA)
+    let mut size = 1024u32;
+    let mut buf = vec![0u8; size as usize];
+    let mut rc = unsafe {
+        WNetGetUniversalNameW(
+            PCWSTR(w.as_ptr()),
+            UNIVERSAL_NAME_INFO_LEVEL,
+            buf.as_mut_ptr() as *mut c_void,
+            &mut size,
+        )
+    };
+    if rc == ERROR_MORE_DATA && size as usize > buf.len() {
+        buf.resize(size as usize, 0);
+        rc = unsafe {
+            WNetGetUniversalNameW(
+                PCWSTR(w.as_ptr()),
+                UNIVERSAL_NAME_INFO_LEVEL,
+                buf.as_mut_ptr() as *mut c_void,
+                &mut size,
+            )
+        };
+    }
+    if rc != NO_ERROR {
+        return None;
+    }
+    let info = unsafe { &*(buf.as_ptr() as *const UNIVERSAL_NAME_INFOW) };
+    if info.lpUniversalName.is_null() {
+        return None;
+    }
+    let mut len = 0usize;
+    unsafe {
+        while *info.lpUniversalName.0.add(len) != 0 {
+            len += 1;
+        }
+        Some(from_wide(std::slice::from_raw_parts(
+            info.lpUniversalName.0,
+            len,
+        )))
+    }
+}
+
+fn previous_versions_escape(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for c in value.chars() {
+        match c {
+            '%' => out.push_str("%25"),
+            '&' => out.push_str("%26"),
+            '=' => out.push_str("%3D"),
+            ';' => out.push_str("%3B"),
+            '\\' => out.push_str("%5C"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
 /// What the volume holding `path` supports: (compression, encryption), from the FILE_FILE_COMPRESSION /
 /// FILE_SUPPORTS_ENCRYPTION flags of GetVolumeInformationW.
 pub fn volume_caps(path: &Path) -> (bool, bool) {
@@ -432,5 +605,108 @@ mod tests {
         let a = info(&f).unwrap().attrs;
         assert!(a & FILE_ATTRIBUTE_READONLY.0 == 0 && a & FILE_ATTRIBUTE_HIDDEN.0 == 0);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn previous_versions_skip_cloud_placeholders_but_not_plain_reparse_points() {
+        assert!(previous_versions_attributes_allow(0));
+        assert!(
+            previous_versions_attributes_allow(0x20),
+            "Archive alone is a normal file"
+        );
+        assert!(
+            previous_versions_attributes_allow(0x400),
+            "a junction is a reparse point and Windows shows the command (measured)"
+        );
+        assert!(
+            previous_versions_attributes_allow(0x410),
+            "a directory junction"
+        );
+        assert!(
+            previous_versions_attributes_allow(0x80420),
+            "a WPS cloud file kept on this device keeps its reparse tag"
+        );
+        assert!(!previous_versions_attributes_allow(0x1000), "offline");
+        assert!(
+            !previous_versions_attributes_allow(0x4_0000),
+            "recall on open"
+        );
+        assert!(
+            !previous_versions_attributes_allow(0x40_0000),
+            "recall on data access"
+        );
+        assert!(
+            !previous_versions_attributes_allow(0x401620),
+            "an online-only WPS cloud file"
+        );
+    }
+
+    #[test]
+    fn previous_versions_query_escapes_like_windows() {
+        // measured from Windows' own dialog with a selected file whose name had every case
+        assert_eq!(
+            previous_versions_escape("中文 文件 #%&=.txt"),
+            "中文 文件 #%25%26%3D.txt"
+        );
+        assert_eq!(previous_versions_escape(r"C:\a\b"), "C:%5Ca%5Cb");
+        assert_eq!(previous_versions_escape("a=b + c,d;e"), "a%3Db + c,d%3Be");
+    }
+
+    #[test]
+    fn previous_versions_locations_are_recognized_under_a_navigation_root() {
+        assert!(is_previous_versions_parsing(
+            "::{A3C3D402-E56C-4033-95F7-4885E80B0111},Attributes:0013=32&UNC=x&Name=y&"
+        ));
+        assert!(is_previous_versions_parsing(
+            &PREVIOUS_VERSIONS_RESULTS.to_ascii_lowercase()
+        ));
+        assert!(!is_previous_versions_parsing("C:\\Users\\a.txt"));
+        assert!(!is_previous_versions_parsing(
+            "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"
+        ));
+    }
+
+    #[test]
+    fn previous_versions_uses_the_local_administrative_share() {
+        assert_eq!(
+            previous_versions_unc(Path::new(r"C:\Users\a.txt")).as_deref(),
+            Some(r"\\localhost\C$\Users\a.txt")
+        );
+        assert_eq!(
+            previous_versions_unc(Path::new(r"d:\x\y")).as_deref(),
+            Some(r"\\localhost\D$\x\y")
+        );
+        assert_eq!(
+            previous_versions_unc(Path::new(r"\\server\share\a.txt")).as_deref(),
+            Some(r"\\server\share\a.txt")
+        );
+        assert_eq!(previous_versions_unc(Path::new(r"relative\a.txt")), None);
+        assert_eq!(
+            previous_versions_is_local(Path::new(r"C:\Users\a.txt")),
+            "-1"
+        );
+        assert_eq!(
+            previous_versions_is_local(Path::new(r"\\server\share\a.txt")),
+            "0"
+        );
+        assert_eq!(
+            mapped_drive_unc(Path::new(r"C:\Users\a.txt")),
+            None,
+            "a local drive is not a mapping"
+        );
+    }
+
+    /// Manual: `RF_VERB_FILE=<path> cargo test -p rf-win previous_versions_volume_probe -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn previous_versions_volume_probe() {
+        let p = std::path::PathBuf::from(
+            std::env::var("RF_VERB_FILE").unwrap_or_else(|_| std::env::var("USERPROFILE").unwrap()),
+        );
+        println!(
+            "previous versions on {p:?}: fs={:?} supported={}",
+            volume_filesystem(&p),
+            supports_previous_versions(&p)
+        );
     }
 }

@@ -2839,5 +2839,18 @@
  "6530beb3": "Rādīt sākumlapā",
  "e14d7a3b": "Ieteikumi",
  "7e7497ff": "Viena rindiņa ar ieteikumu loga apakšā, kad tas noderētu: katrs vienu reizi, ne vairāk kā viens dienā",
- "19595131": "Izveidot īsceļus šeit"
+ "19595131": "Izveidot īsceļus šeit",
+ "bb87f033": "Atlasītā datne neatbilst atlasītajam datnes tipam.",
+ "0d5427f4": "Tikai lasāmas datnes nevar atgriezt.",
+ "e3399ce8": "Datni izmanto cita programma.",
+ "b5cd6b62": "Datne {name} neeksistē. Vai vēlaties to izveidot?",
+ "9ac06b66": "Datnes nosaukums nav derīgs. Tajā nedrīkst būt neviena no šīm rakstzīmēm: \\ / : * ? \" < > |.",
+ "a0ed428f": "Datnes nosaukums ir pārāk garš.",
+ "047b8381": "Datni neizdevās izveidot.",
+ "45b612a0": "Datni neizdevās izveidot. Pārliecinieties, vai jums ir atļauja rakstīt šajā mapē.",
+ "8aa21fea": "Mapē saglabāšanai nav atrasta.",
+ "937a0476": "Rādīt iepriekšējās versijas",
+ "1a058cf0": "Slēpt mapes",
+ "8327e8a6": "Pārlūkot mapes",
+ "cade5246": "Šeit nevar saglabāt. Lūdzu, izvēlieties citu vietu."
 }

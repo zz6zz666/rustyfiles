@@ -101,19 +101,37 @@ pub struct Filter {
     pub patterns: String,
     /// Open/Save dialog picking a folder: files are hidden.
     pub folders_only: bool,
+    /// Open/Save dialog: names the app's `IShellItemFilter` hides (case-folded), from the DLL.
+    pub app_hidden: std::collections::HashSet<String>,
+    /// Open dialog: a wildcard typed into the name box ("*.txt;*.md") keeps only the files it
+    /// matches. Folders stay (they are how the user navigates). Empty = every file.
+    pub picker_pattern: String,
+    /// Open/Save dialog with `FOS_FORCESHOWHIDDEN`: hidden and system files are shown whatever
+    /// `show_hidden` / `show_system` say. `None`: the settings decide, as in the file manager.
+    pub show_hidden_override: Option<bool>,
 }
 
 impl Filter {
     pub fn accepts(&self, e: &Entry) -> bool {
-        if !self.show_hidden && (e.is_hidden() || (self.dot_hidden && e.name.starts_with('.'))) {
+        let (show_hidden, show_system) = match self.show_hidden_override {
+            Some(force) => (force, force),
+            None => (self.show_hidden, self.show_system),
+        };
+        if !show_hidden && (e.is_hidden() || (self.dot_hidden && e.name.starts_with('.'))) {
             return false;
         }
-        if !self.show_system && e.is_system() && e.is_hidden() {
+        if !show_system && e.is_system() && e.is_hidden() {
             return false;
         }
         // (a shortcut is kept whatever the type filter: it may lead to a folder, and Windows' own dialog shows it; issue 1298)
         let shortcut = &*e.ext == "lnk";
         if !e.is_dir() && (self.folders_only || (!self.patterns.is_empty() && !shortcut && !matches_patterns(&self.patterns, &e.name))) {
+            return false;
+        }
+        if !e.is_dir() && !self.picker_pattern.is_empty() && !matches_patterns(&self.picker_pattern, &e.name) {
+            return false;
+        }
+        if !self.app_hidden.is_empty() && self.app_hidden.contains(&e.name.to_lowercase()) {
             return false;
         }
         // the shown (localized) name or the real one: "İndir" and "Down" both find Downloads
@@ -129,6 +147,15 @@ impl Filter {
             }
         }
         true
+    }
+
+    /// The rules a Columns view's side columns share with the current column: its visibility,
+    /// the Open/Save window's file types, `FOS_FORCESHOWHIDDEN` and a wildcard committed in the
+    /// name box. The search box's query stays out (the side columns show the folders as they
+    /// are), and so do the app's `IShellItemFilter` names: those are the names of ONE folder's
+    /// listing, and a side column lists another folder, where a same-named file is another file.
+    pub fn for_side_columns(&self) -> Filter {
+        Filter { query: String::new(), app_hidden: Default::default(), ..self.clone() }
     }
 }
 
@@ -259,6 +286,45 @@ mod tests {
         assert!(!f.accepts(&other));
         let folders = Filter { folders_only: true, ..Default::default() };
         assert!(!folders.accepts(&link));
+    }
+
+    #[test]
+    fn a_dialogs_force_show_hidden_reaches_hidden_files() {
+        let hidden = Entry::new("secret.txt", EntryKind::File, 0, 0, 0, attrs::HIDDEN);
+        let system = Entry::new("pagefile.sys", EntryKind::File, 0, 0, 0, attrs::HIDDEN | attrs::SYSTEM);
+        assert!(!Filter::default().accepts(&hidden));
+        let forced = Filter { show_hidden_override: Some(true), ..Default::default() };
+        assert!(forced.accepts(&hidden), "FOS_FORCESHOWHIDDEN shows a hidden file");
+        assert!(forced.accepts(&system), "and a hidden system file");
+        assert!(!Filter { show_hidden_override: Some(false), ..Default::default() }.accepts(&hidden));
+
+        // (a wildcard typed into the dialog's name box keeps the matching files, and the folders)
+        let pattern = Filter { picker_pattern: "*.txt;*.md".into(), ..Default::default() };
+        assert!(pattern.accepts(&Entry::new("notes.txt", EntryKind::File, 0, 0, 0, 0)));
+        assert!(pattern.accepts(&Entry::new("notes.MD", EntryKind::File, 0, 0, 0, 0)));
+        assert!(!pattern.accepts(&Entry::new("photo.png", EntryKind::File, 0, 0, 0, 0)));
+        assert!(pattern.accepts(&Entry::new("photos", EntryKind::Dir, 0, 0, 0, 0)));
+    }
+
+    #[test]
+    fn side_columns_share_the_dialogs_visibility_rules() {
+        // (issue 1177's side columns and the big dialog commit's new visibility fields: the
+        // fields must reach the side columns, except the query and the per-folder app filter)
+        let current = Filter {
+            show_hidden_override: Some(true),
+            patterns: "*.txt".into(),
+            folders_only: false,
+            picker_pattern: "*.md".into(),
+            query: "needle".into(),
+            app_hidden: ["hidden.txt".to_string()].into_iter().collect(),
+            ..Default::default()
+        };
+        let side = current.for_side_columns();
+        assert_eq!(side.show_hidden_override, Some(true), "FOS_FORCESHOWHIDDEN reaches the side columns");
+        assert_eq!(side.patterns, "*.txt", "the Open window's file types reach the side columns");
+        assert_eq!(side.picker_pattern, "*.md", "the committed name-box wildcard reaches the side columns");
+        assert!(side.query.is_empty(), "the search box's query is not a visibility rule of the side columns");
+        assert!(side.app_hidden.is_empty(), "the app's filter names belong to one folder, not to another folder's column");
     }
 
     #[test]

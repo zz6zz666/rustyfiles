@@ -2839,5 +2839,18 @@
  "6530beb3": "Zobraziť na Domove",
  "e14d7a3b": "Odporúčania",
  "7e7497ff": "Jednoriadkové odporúčanie v päte okna, keď pomôže: každé len raz, najviac jedno denne",
- "19595131": "Vytvoriť odkazy tu"
+ "19595131": "Vytvoriť odkazy tu",
+ "bb87f033": "Vybraný súbor nezodpovedá vybranému typu súboru.",
+ "0d5427f4": "Súbory iba na čítanie nie je možné vrátiť.",
+ "e3399ce8": "Súbor používa iný program.",
+ "b5cd6b62": "Súbor {name} neexistuje. Chcete ho vytvoriť?",
+ "9ac06b66": "Názov súboru nie je platný. Nesmie obsahovať žiadny z týchto znakov: \\ / : * ? \" < > |.",
+ "a0ed428f": "Názov súboru je príliš dlhý.",
+ "047b8381": "Súbor sa nepodarilo vytvoriť.",
+ "45b612a0": "Súbor sa nepodarilo vytvoriť. Uistite sa, že máte oprávnenie zapisovať do tohto priečinka.",
+ "8aa21fea": "Priečinok na uloženie sa nenašiel.",
+ "937a0476": "Zobraziť predchádzajúce verzie",
+ "1a058cf0": "Skryť priečinky",
+ "8327e8a6": "Prehľadávať priečinky",
+ "cade5246": "Sem nie je možné uložiť. Vyberte iné umiestnenie."
 }

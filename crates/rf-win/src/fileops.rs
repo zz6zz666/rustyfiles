@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
 use windows::Win32::UI::Shell::{
-    FILEOPERATION_FLAGS, FOF_ALLOWUNDO, FOF_NOCONFIRMMKDIR, FOF_NOERRORUI, FOF_RENAMEONCOLLISION, FOFX_ADDUNDORECORD,
-    FOFX_RECYCLEONDELETE, FileOperation, IFileOperation, IShellItem, SHCreateItemFromParsingName,
+    FILEOPERATION_FLAGS, FOF_ALLOWUNDO, FOF_NOCONFIRMMKDIR, FOF_NOERRORUI, FOF_RENAMEONCOLLISION,
+    FOFX_ADDUNDORECORD, FOFX_RECYCLEONDELETE, FileOperation, IFileOperation, IShellItem, SHCreateItemFromParsingName,
 };
 use windows::core::PCWSTR;
 
@@ -317,6 +317,49 @@ fn new_item_by_shell(p: &Path, folder: bool) -> anyhow::Result<()> {
         anyhow::ensure!(target.exists(), "the new item was not made");
         Ok(())
     })
+}
+
+/// Makes an empty file `name` in a shell folder that has no file-system path (an MTP phone's
+/// storage or one of its folders), through the shell's own engine, and returns the item the
+/// shell now lists. Windows' own Save dialog refuses every MTP location; rustyfiles' dialog
+/// intentionally offers this inside a storage (not at the device root).
+///
+/// The engine's `NewItem` is not supported by every portable-device provider (an MTP storage
+/// accepted it but listed nothing), so an empty file from `%TEMP%` is copied there instead,
+/// which is the form the shell's own CopyHere uses.
+pub fn new_file_in_shell_folder(folder_parsing: &str, name: &str) -> anyhow::Result<crate::shellfolder::ShellChild> {
+    needs_shell(Op::Copy)?;
+    let folder = crate::shellfolder::bind(folder_parsing)?;
+    let temp_dir = std::env::temp_dir().join(format!(
+        "rustyfiles-mtp-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos())
+    ));
+    std::fs::create_dir_all(&temp_dir)?;
+    let temp = temp_dir.join(name);
+    std::fs::write(&temp, b"")?;
+    let made = (|| -> anyhow::Result<crate::shellfolder::ShellChild> {
+        let src = item(&temp)?;
+        let op = new_op((FOF_NOCONFIRMMKDIR.0 | FOF_SILENT.0 | FOF_NOERRORUI.0) as u32)?;
+        unsafe { op.CopyItem(&src, &folder, PCWSTR::null(), None)? };
+        unsafe { op.PerformOperations()? };
+        anyhow::ensure!(
+            !unsafe { op.GetAnyOperationsAborted()? }.as_bool(),
+            "copying the file was cancelled"
+        );
+        // The portable device's enumerator can lag a moment behind the engine: ask it again.
+        for _ in 0..40 {
+            if let Some(child) = crate::shellfolder::named_child_of(folder_parsing, name) {
+                return Ok(child);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        Err(anyhow::anyhow!("the shell did not list the new file"))
+    })();
+    let _ = std::fs::remove_dir_all(&temp_dir);
+    made
 }
 
 pub fn unique_name(dir: &Path, stem: &str, ext: &str) -> PathBuf {

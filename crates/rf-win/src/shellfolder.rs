@@ -8,10 +8,13 @@
 
 use std::path::{Path, PathBuf};
 
-use windows::Win32::Foundation::FILETIME;
+use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
 use windows::Win32::Storage::EnhancedStorage::{PKEY_DateModified, PKEY_Size};
 use windows::Win32::System::Com::CoTaskMemFree;
-use windows::Win32::System::SystemServices::{SFGAO_FILESYSTEM, SFGAO_FLAGS, SFGAO_FOLDER, SFGAO_STREAM};
+use windows::Win32::System::SystemServices::{
+    SFGAO_FILESYSTEM, SFGAO_FLAGS, SFGAO_FOLDER, SFGAO_STREAM,
+};
+use windows::Win32::System::Time::SystemTimeToFileTime;
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
     BHID_EnumItems, IEnumShellItems, IShellItem, IShellItem2, SEE_MASK_FLAG_NO_UI, SEE_MASK_IDLIST, SEE_MASK_NOASYNC,
@@ -68,6 +71,44 @@ fn attrs(item: &IShellItem, mask: SFGAO_FLAGS) -> SFGAO_FLAGS {
 fn filetime_ms(ft: FILETIME) -> i64 {
     let t = (u64::from(ft.dwHighDateTime) << 32) | u64::from(ft.dwLowDateTime);
     (t / 10_000) as i64 - 11_644_473_600_000
+}
+
+/// The snapshot a previous-versions item stands for, from its shadow path
+/// (`\\localhost\C$\@GMT-2026.12.04-04.12.55`, or a file below such a segment). Windows'
+/// previous-versions folder answers no `PKEY_DateModified`; its 修改日期 column shows this
+/// UTC stamp as the local time. Invalid or unrelated paths answer `None`.
+fn gmt_snapshot_ms(parsing: &str) -> Option<i64> {
+    let at = parsing.rfind("@GMT-")?;
+    let rest = &parsing[at + "@GMT-".len()..];
+    let (date, time) = rest.split_once('-')?;
+    let time = time.split(['\\', '/']).next()?;
+    let mut d = date.split('.');
+    let year: u16 = d.next()?.parse().ok()?;
+    let month: u16 = d.next()?.parse().ok()?;
+    let day: u16 = d.next()?.parse().ok()?;
+    if d.next().is_some() {
+        return None;
+    }
+    let mut t = time.split('.');
+    let hour: u16 = t.next()?.parse().ok()?;
+    let minute: u16 = t.next()?.parse().ok()?;
+    let second: u16 = t.next()?.parse().ok()?;
+    if t.next().is_some() || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let st = SYSTEMTIME {
+        wYear: year,
+        wMonth: month,
+        wDay: day,
+        wHour: hour,
+        wMinute: minute,
+        wSecond: second,
+        ..Default::default()
+    };
+    let mut ft = FILETIME::default();
+    unsafe { SystemTimeToFileTime(&st, &mut ft).ok()? };
+    let ms = filetime_ms(ft);
+    (ms > 0).then_some(ms)
 }
 
 /// The shell item a parsing name stands for. By the name first; when the shell does not take its own name back, by walking down
@@ -159,10 +200,105 @@ fn child_of(item: &IShellItem) -> Option<ShellChild> {
         }
         modified_ms = unsafe { i2.GetFileTime(&PKEY_DateModified).ok() }.map(filetime_ms).filter(|&m| m > 0);
     }
-    Some(ShellChild { name, parsing, is_folder, fs_path, size, modified_ms })
+    if modified_ms.is_none() {
+        // Windows' previous-versions results folder does not answer the date property: the
+        // snapshot time is in its shadow path (`…\@GMT-2026.12.04-04.12.55`).
+        modified_ms = gmt_snapshot_ms(&parsing)
+            .or_else(|| fs_path.as_ref().and_then(|p| gmt_snapshot_ms(&p.to_string_lossy())));
+    }
+    Some(ShellChild {
+        name,
+        parsing,
+        is_folder,
+        fs_path,
+        size,
+        modified_ms,
+    })
 }
 
-fn enumerate(item: &IShellItem, per_batch: usize, cancel: &dyn Fn() -> bool, on_batch: &mut dyn FnMut(Vec<ShellChild>)) -> anyhow::Result<usize> {
+/// Whether a shell parsing name is an MTP device's storage folder or a folder below it. The
+/// device root itself has no storage segment; Windows refuses Save there, while our picker
+/// allows Save inside the storage (see `picker::accept`).
+pub fn is_portable_storage(parsing: &str) -> bool {
+    let lower = parsing.to_ascii_lowercase();
+    lower.contains("usb#") && lower.contains("\\sid-")
+}
+
+/// The child of a shell folder with the shown name `name`, resolved through the shell's own
+/// listing. Used after the shell engine creates a new file there.
+pub(crate) fn named_child_of(folder_parsing: &str, name: &str) -> Option<ShellChild> {
+    ensure_com();
+    let folder = bind(folder_parsing).ok()?;
+    let item = named_child(&folder, name)?;
+    child_of(&item)
+}
+
+/// The child of `item` whose shown name is `name` (case-insensitive), as the shell lists it.
+fn named_child(item: &IShellItem, name: &str) -> Option<IShellItem> {
+    let en: IEnumShellItems = unsafe { item.BindToHandler(None, &BHID_EnumItems).ok()? };
+    loop {
+        let mut buf: [Option<IShellItem>; 32] = Default::default();
+        let mut got = 0u32;
+        let _ = unsafe { en.Next(&mut buf, Some(&mut got)) };
+        if got == 0 {
+            return None;
+        }
+        for c in buf.into_iter().take(got as usize).flatten() {
+            if child_of(&c).is_some_and(|ch| {
+                ch.name.eq_ignore_ascii_case(name)
+                    || ch
+                        .fs_path
+                        .as_ref()
+                        .and_then(|p| p.file_name())
+                        .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(name))
+            }) {
+                return Some(c);
+            }
+        }
+        if got < 32 {
+            return None;
+        }
+    }
+}
+
+/// Resolves a name typed in a shell folder, relative to that folder (`DCIM\IMG_0001.jpg`).
+/// The name is walked one displayed segment at a time through the shell's own enumerations, so
+/// it works for items the shell does not parse back by a joined name. Blocking: keep it to the
+/// rare typed multi-segment name, not every listing.
+pub fn resolve_relative(folder: &str, relative: &str) -> Option<ShellChild> {
+    ensure_com();
+    let parts: Vec<&str> = relative
+        .split(['\\', '/'])
+        .filter(|p| !p.is_empty() && *p != ".")
+        .collect();
+    if parts.iter().any(|p| *p == "..") {
+        return None;
+    }
+    if parts.is_empty() {
+        return child_of(&bind(folder).ok()?);
+    }
+    // A file-system folder's joined name is the cheapest answer (and the one a short 8.3 name in
+    // the folder path can still take). A shell folder that does not parse a joined name falls
+    // back to walking its own listing, one shown segment at a time.
+    let joined = format!("{}\\{}", folder.trim_end_matches(['\\', '/']), parts.join("\\"));
+    if let Ok(child) = by_name(&joined)
+        && let Some(child) = child_of(&child)
+    {
+        return Some(child);
+    }
+    let mut item = bind(folder).ok()?;
+    for part in parts {
+        item = named_child(&item, part)?;
+    }
+    child_of(&item)
+}
+
+fn enumerate(
+    item: &IShellItem,
+    per_batch: usize,
+    cancel: &dyn Fn() -> bool,
+    on_batch: &mut dyn FnMut(Vec<ShellChild>),
+) -> anyhow::Result<usize> {
     let en: IEnumShellItems = unsafe { item.BindToHandler(None, &BHID_EnumItems)? };
     let mut total = 0;
     let per_batch = per_batch.clamp(1, 32);
@@ -359,6 +495,25 @@ mod tests {
     const LIBRARIES: &str = "::{031E4825-7B94-4DC3-B131-E946B44C8DD5}";
 
     #[test]
+    fn previous_versions_paths_carry_their_snapshot_time() {
+        let first = super::gmt_snapshot_ms(r"\\localhost\C$\@GMT-2026.12.04-04.12.55");
+        let second = super::gmt_snapshot_ms(r"\\localhost\C$\@GMT-2026.12.04-01.26.54");
+        assert!(first.is_some() && second.is_some());
+        assert_eq!(first.unwrap() - second.unwrap(), 9_961_000);
+        assert_eq!(
+            super::gmt_snapshot_ms(r"\\localhost\C$\@GMT-2026.12.04-04.12.55\Users\a.txt"),
+            first,
+            "a file below the snapshot segment uses the same time"
+        );
+        assert_eq!(super::gmt_snapshot_ms(r"C:\Users\a.txt"), None);
+        assert_eq!(
+            super::gmt_snapshot_ms(r"\\localhost\C$\@GMT-2026.13.04-04.12.55"),
+            None,
+            "an impossible month is not a time"
+        );
+    }
+
+    #[test]
     fn a_kept_list_reads_back() {
         let kids = vec![
             ShellChild { name: "NAS".into(), parsing: r"\\NAS".into(), is_folder: true, fs_path: None, size: None, modified_ms: None },
@@ -463,6 +618,45 @@ mod tests {
     fn last_segment_of_parsing_names() {
         assert_eq!(last_segment(r"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}\Foo"), "Foo");
         assert_eq!(last_segment("Foo"), "Foo");
+    }
+
+    #[test]
+    fn an_mtp_storage_is_recognized_from_its_parsing_name() {
+        assert!(is_portable_storage(
+            r"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}\\\?\usb#vid_1\SID-{10001,,1}"
+        ));
+        assert!(is_portable_storage(
+            r"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}\\\?\usb#vid_1\SID-{10001,,1}\Pictures"
+        ));
+        assert!(!is_portable_storage(
+            r"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}\\\?\usb#vid_1"
+        ));
+        assert!(!is_portable_storage(r"\\wsl.localhost\Ubuntu\tmp"));
+        assert!(!is_portable_storage(r"C:\Users\a"));
+    }
+
+    #[test]
+    fn a_typed_relative_name_walks_the_shell_folder() {
+        let dir = std::env::temp_dir().join(format!("rf-resolve-relative-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("sub").join("file.txt"), b"x").unwrap();
+        let dir = std::fs::canonicalize(&dir).unwrap();
+        let folder = dir
+            .to_string_lossy()
+            .trim_start_matches(r"\\?\")
+            .to_string();
+        let child =
+            resolve_relative(&folder, r"sub\file.txt").expect("the shell walks to the file");
+        let _ = std::fs::remove_dir_all(&dir);
+        // (Windows can hide a known extension in the shown name: GitHub's runners do)
+        assert!(
+            child.name == "file.txt" || child.name == "file",
+            "the shown name: {}",
+            child.name
+        );
+        assert!(!child.is_folder);
+        assert!(child.fs_path.is_some());
+        assert!(resolve_relative(&folder, r"sub\missing.txt").is_none());
     }
 }
 

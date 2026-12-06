@@ -2839,5 +2839,18 @@
  "6530beb3": "Tampilkan di Beranda",
  "e14d7a3b": "Saran",
  "7e7497ff": "Saran satu baris di bagian bawah jendela saat dapat membantu: masing-masing sekali, paling banyak satu sehari",
- "19595131": "Buat pintasan di sini"
+ "19595131": "Buat pintasan di sini",
+ "bb87f033": "File yang dipilih tidak cocok dengan jenis file yang dipilih.",
+ "0d5427f4": "File hanya-baca tidak dapat dikembalikan.",
+ "e3399ce8": "File sedang digunakan oleh program lain.",
+ "b5cd6b62": "{name} tidak ada. Apakah Anda ingin membuatnya?",
+ "9ac06b66": "Nama file tidak valid. Nama tidak boleh berisi salah satu karakter berikut: \\ / : * ? \" < > |.",
+ "a0ed428f": "Nama file terlalu panjang.",
+ "047b8381": "File tidak dapat dibuat.",
+ "45b612a0": "File tidak dapat dibuat. Pastikan Anda memiliki izin untuk menulis ke folder ini.",
+ "8aa21fea": "Folder untuk menyimpan tidak ditemukan.",
+ "937a0476": "Tampilkan versi sebelumnya",
+ "1a058cf0": "Sembunyikan folder",
+ "8327e8a6": "Jelajahi folder",
+ "cade5246": "Tidak dapat menyimpan di sini. Pilih lokasi lain."
 }

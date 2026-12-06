@@ -238,6 +238,9 @@ pub struct Workspace {
     open_libraries: std::collections::HashSet<PathBuf>,
     /// This window answers another app's Open/Save dialog (see `picker`).
     picker: Option<std::rc::Rc<crate::picker::PickSession>>,
+    /// The keyboard target of the dialog's strip (its app controls, file type, Open, Cancel):
+    /// while one of them is highlighted, typing goes nowhere rather than into the name box.
+    pub(crate) picker_focus: FocusHandle,
     /// Counts the dialog's size changes: only the last one is kept (`set_picker`).
     picker_size_gen: u64,
     /// Window width from the last frame (breadcrumb collapsing).
@@ -1241,6 +1244,7 @@ impl Workspace {
             side_tree: Default::default(),
             open_libraries: Default::default(),
             picker: None,
+            picker_focus: cx.focus_handle(),
             picker_size_gen: 0,
             viewport_w: 1300.,
             crumb_room: Default::default(),
@@ -1318,13 +1322,19 @@ impl Workspace {
         let (patterns, folders_only) = (session.patterns(), session.folders_only());
         for t in &self.tabs {
             for v in std::iter::once(&t.left).chain(t.right.as_ref()) {
-                v.update(cx, |v, cx| v.set_picking(patterns.clone(), folders_only, cx));
+                v.update(cx, |v, cx| v.set_picking(patterns.clone(), folders_only, Some(session.clone()), cx));
             }
         }
         self.picker = Some(session);
         cx.default_global::<MainPlacements>().0.remove(&window.window_handle().window_id());
         // the dialog's size is kept once the user resized it, a moment after the last change (issue 89)
         cx.observe_window_bounds(window, |this: &mut Self, window, cx| {
+            // The collapsed dialog's short height is the "Hide folders" switch's, not the size
+            // the user left the folder view at: keep that one for reopening. (The switch is
+            // disabled; this is kept with the collapsed layout for a possible future enable.)
+            if this.picker.as_ref().is_some_and(|p| !p.folders_visible()) {
+                return;
+            }
             let s = window.bounds().size;
             let want = [f32::from(s.width).round() as u16, f32::from(s.height).round() as u16];
             this.picker_size_gen += 1;
@@ -1343,10 +1353,15 @@ impl Workspace {
         // the preview pane helps picking (Windows' dialogs have one too): on until it is closed in a dialog, which the next dialogs
         // remember (issue 87); the sidebar starts as a strip of icons (it opens over the list while hovered)
         self.preview_open = cx.global::<crate::settings::Settings>().picker_preview_open;
+        // `FOS_FORCEPREVIEWPANEON`: the preview pane starts open, whatever it was left as.
+        if self.picker.as_ref().is_some_and(|s| s.force_preview_pane()) {
+            self.preview_open = true;
+        }
         self.sidebar_rail = cx.global::<crate::settings::Settings>().picker_sidebar_rail;
         // closing the window (X, Alt+F4) cancels; it is not the user's session
         let ws = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
+            crate::picker::dialog_log("app picker: the window got a close request (X, Alt+F4, WM_CLOSE)");
             if let Some(ws) = ws.upgrade() {
                 ws.update(cx, |ws, _| crate::picker::answer_cancel(ws));
             }
@@ -1385,6 +1400,167 @@ impl Workspace {
         self.picker.clone()
     }
 
+    /// The app changed one of its own controls while its Open / Save dialog is open (the DLL's
+    /// update pipe): draw it as the app now says.
+    pub(crate) fn apply_pick_update(
+        &mut self,
+        update: rustyfiles_dialog::proto::PickUpdate,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use rustyfiles_dialog::proto::{DialogAnswer, PickUpdate};
+        let Some(session) = self.picker.clone() else { return };
+        // Setters that need the window itself rather than the session's drawn state.
+        match &update {
+            PickUpdate::Close => {
+                crate::picker::cancel(self, window);
+                return;
+            }
+            PickUpdate::Title { title } => {
+                let base = if title.trim().is_empty() {
+                    crate::picker::mode_title(session.req.mode).to_string()
+                } else {
+                    title.clone()
+                };
+                let full = if session.req.app.is_empty() {
+                    base
+                } else {
+                    format!("{base} — {}", session.req.app.trim_end_matches(".exe"))
+                };
+                window.set_window_title(&full);
+            }
+            PickUpdate::FileName { name } => {
+                let name = name.clone();
+                session.name.update(cx, |state, cx| state.set_value(name, window, cx));
+                session.touched.set(true);
+            }
+            _ => {}
+        }
+        // The app's answers to what the picker asked before acting (`OnFolderChanging`,
+        // `OnOverwrite`, `OnShareViolation`).
+        match &update {
+            PickUpdate::FolderChangingAnswer { folder, allow } => {
+                let pending = session.take_pending_nav();
+                if let Some((target, view, action)) = pending
+                    && crate::picker::nav_key(&target).as_deref() == Some(folder.as_str())
+                    && *allow
+                {
+                    use crate::picker::NavAction;
+                    match action {
+                        NavAction::GoTo => {
+                            // (`navigate_now`: the app has already said yes, so do not ask again)
+                            let _ = view.update(cx, |view, cx| view.navigate_now(target, cx));
+                        }
+                        // (`*_now`: the app has already said yes, so do not ask again)
+                        NavAction::Activate(ix) => self.activate_now(ix, window, cx),
+                        NavAction::Back => {
+                            let _ = view.update(cx, |view, cx| view.back_now(cx));
+                        }
+                        NavAction::Forward => {
+                            let _ = view.update(cx, |view, cx| view.forward_now(cx));
+                        }
+                        NavAction::Jump(back, n) => {
+                            let _ = view.update(cx, |view, cx| view.jump_now(back, n, cx));
+                        }
+                    }
+                }
+            }
+            PickUpdate::FileOkAnswer { path, allow } => {
+                let pending = session.take_pending_file_ok();
+                if pending.as_deref() == Some(std::path::Path::new(path)) {
+                    if *allow {
+                        // (the app accepted: the create question follows, as in Windows' dialog)
+                        crate::picker::show_create_prompt(std::path::PathBuf::from(path), true, window, cx);
+                    } else {
+                        crate::picker::dialog_log("app picker: OnFileOk refused the name; the dialog stays open");
+                    }
+                }
+            }
+            PickUpdate::OverwriteAnswer { path, answer } => {
+                let pending = session.take_pending_save();
+                if pending.as_deref() == Some(std::path::Path::new(path)) {
+                    let target = std::path::PathBuf::from(path);
+                    match answer {
+                        DialogAnswer::Accept => crate::picker::finish(self, vec![target], window, cx),
+                        DialogAnswer::Refuse => {}
+                        DialogAnswer::Default => crate::picker::continue_save(self, &session, target, window, cx),
+                    }
+                }
+            }
+            PickUpdate::ShareViolationAnswer { path, answer } => {
+                let pending = session.take_pending_share();
+                if pending.as_ref().is_some_and(|paths| paths.iter().any(|p| p.as_path() == std::path::Path::new(path))) {
+                    match answer {
+                        DialogAnswer::Accept => {
+                            if let Some(paths) = pending {
+                                crate::picker::finish(self, paths, window, cx);
+                            }
+                        }
+                        DialogAnswer::Refuse => {}
+                        DialogAnswer::Default => {
+                            crate::picker::tell(t!("Dosya başka bir program tarafından kullanılıyor."), window, cx)
+                        }
+                    }
+                }
+            }
+            PickUpdate::FilterAnswer { folder, hidden } => {
+                // (peek, then take only this folder's question: a slow answer for the folder
+                // just left must not consume the next folder's)
+                if let Some((asked, view)) = session.pending_filter()
+                    && asked == *folder
+                {
+                    let _ = session.take_pending_filter();
+                    // (a big folder is asked in batches; this answer may be followed by another ask)
+                    let _ = view.update(cx, |view, cx| view.apply_filter_batch(hidden.clone(), cx));
+                }
+            }
+            // `SetFilter` while the dialog is open: the listing on screen is filtered now.
+            PickUpdate::FilterSet => {
+                // (before the views ask: `apply_update` below sets it for the session too)
+                session.note_filter_set();
+                for t in &self.tabs {
+                    for v in std::iter::once(&t.left).chain(t.right.as_ref()) {
+                        v.update(cx, |v, cx| v.reask_app_filter(cx));
+                    }
+                }
+            }
+            _ => {}
+        }
+        // An edit box the app added while the dialog is open: its input exists from this draw on.
+        if let PickUpdate::AddControl { control } = &update
+            && control.kind == rustyfiles_dialog::proto::ControlKind::EditBox
+        {
+            crate::picker::add_pick_edit(self, control.id, control.text.clone(), window, cx);
+        }
+        // `SetOptions` while the dialog is open: the bits the views act on follow.
+        let options_changed = matches!(&update, PickUpdate::Options { .. });
+        // `SetFileTypes` / `SetFileTypeIndex`: the listing's pattern follows the new type.
+        let types_changed = matches!(&update, PickUpdate::FileTypes { .. } | PickUpdate::FileTypeIndex { .. });
+        session.apply_update(update);
+        if options_changed {
+            self.sync_picker_options(&session, cx);
+        }
+        if types_changed {
+            self.set_pick_filter(session.filter_ix.get(), window, cx);
+        }
+        cx.notify();
+    }
+
+    /// `SetOptions` while the dialog is open: `FOS_FORCESHOWHIDDEN` reaches the lists, and
+    /// `FOS_FORCEPREVIEWPANEON` opens the preview pane.
+    fn sync_picker_options(&mut self, s: &std::rc::Rc<crate::picker::PickSession>, cx: &mut Context<Self>) {
+        let force = s.force_show_hidden();
+        for t in &self.tabs {
+            for v in std::iter::once(&t.left).chain(t.right.as_ref()) {
+                v.update(cx, |v, cx| v.set_force_show_hidden(force, cx));
+            }
+        }
+        if s.force_preview_pane() {
+            self.preview_open = true;
+        }
+        cx.notify();
+    }
+
     pub(crate) fn active_view(&self) -> Entity<FolderView> {
         self.active_tab().clone()
     }
@@ -1404,7 +1580,7 @@ impl Workspace {
         }
         for t in &self.tabs {
             for v in std::iter::once(&t.left).chain(t.right.as_ref()) {
-                v.update(cx, |v, cx| v.set_picking(patterns.clone(), pk.folders_only(), cx));
+                v.update(cx, |v, cx| v.set_picking(patterns.clone(), pk.folders_only(), Some(pk.clone()), cx));
             }
         }
         cx.notify();
@@ -1515,12 +1691,210 @@ impl Workspace {
         window.focus(&fh, cx);
     }
 
+    /// Tab / Shift+Tab through the dialog's strip (the app's controls, the file type, Open and
+    /// Cancel), and in and out of the name box and the app's edit boxes, as Windows' own dialog
+    /// moves the keyboard. From the name box forward into the strip, from the strip back to it;
+    /// the list keeps its own Tab (`next_pane`).
+    fn move_picker_keyed(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(s) = self.picker.clone() else { return };
+        let has_filter = s.has_file_types() && s.req.mode != rustyfiles_dialog::proto::Mode::Folder;
+        let mut stops = crate::picker::key_stops(&s.controls.borrow(), has_filter);
+        // (the collected property fields come after the file type, as in Windows' dialog)
+        let prop_count = s.prop_count();
+        if prop_count > 0 {
+            use crate::picker::Keyed;
+            // (after the file type; without one, before the dialog's own buttons)
+            let at = stops.iter().position(|k| *k == Keyed::Filter).map_or_else(
+                || stops.iter().position(|k| matches!(k, Keyed::Ok | Keyed::Cancel)).unwrap_or(stops.len()),
+                |i| i + 1,
+            );
+            for i in 0..prop_count {
+                stops.insert(at + i, Keyed::Property(i));
+            }
+        }
+        let in_edit = s.focused_edit(window, cx);
+        // (a click in the list takes the strip's keyboard away: the highlight is only live while
+        // the strip's focus target has it)
+        let here = if self.picker_focus.is_focused(window) { s.keyed.get() } else { None }.or(in_edit);
+        let leave_to_list = |ws: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+            s.set_keyed(None);
+            ws.focus_active(window, cx);
+            ws.active_tab().clone().update(cx, |v, cx| v.keyboard_entered(cx));
+            cx.notify();
+        };
+        let leave_to_name = |window: &mut Window, cx: &mut Context<Self>| {
+            s.set_keyed(None);
+            s.name.update(cx, |st, cx| st.focus(window, cx));
+            cx.notify();
+        };
+        match here {
+            Some(k) => {
+                let Some(i) = stops.iter().position(|x| *x == k) else {
+                    // (the app hid or removed the control that had the keyboard)
+                    if let Some(first) = stops.first() {
+                        self.focus_picker_stop(*first, window, cx);
+                    }
+                    return;
+                };
+                if forward {
+                    match stops.get(i + 1) {
+                        Some(next) => self.focus_picker_stop(*next, window, cx),
+                        None => leave_to_list(self, window, cx),
+                    }
+                } else if i > 0 {
+                    self.focus_picker_stop(stops[i - 1], window, cx);
+                } else {
+                    leave_to_name(window, cx);
+                }
+            }
+            // (the name box: forward into the strip, backward on to the list)
+            None => {
+                if forward {
+                    if let Some(first) = stops.first() {
+                        self.focus_picker_stop(*first, window, cx);
+                    }
+                } else {
+                    leave_to_list(self, window, cx);
+                }
+            }
+        }
+    }
+
+    /// Gives one strip stop the keyboard: an app edit box's own field, or the strip's focus target
+    /// with the stop highlighted.
+    fn focus_picker_stop(&mut self, stop: crate::picker::Keyed, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(s) = self.picker.clone() else { return };
+        if let crate::picker::Keyed::Control(id) = stop {
+            let is_edit = s.controls.borrow().iter().any(|c| c.id == id && c.kind == rustyfiles_dialog::proto::ControlKind::EditBox);
+            if is_edit {
+                s.set_keyed(None);
+                if let Some(edit) = s.edit(id) {
+                    edit.update(cx, |state, cx| state.focus(window, cx));
+                }
+                cx.notify();
+                return;
+            }
+        }
+        if let crate::picker::Keyed::Property(i) = stop {
+            s.set_keyed(None);
+            if let Some(input) = s.prop_input(i) {
+                input.update(cx, |state, cx| state.focus(window, cx));
+            }
+            cx.notify();
+            return;
+        }
+        s.set_keyed(Some(stop));
+        window.focus(&self.picker_focus, cx);
+        cx.notify();
+    }
+
+    /// The dialog's own keys, seen by the window's keystroke interceptor before any key binding:
+    /// Tab between the app's controls, the file type, Open and Cancel; Space / Enter on the
+    /// highlighted stop; the arrows within a control; Escape. True when the key was the dialog's
+    /// and must not reach the window's shortcuts.
+    pub(crate) fn picker_key(&mut self, k: Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(s) = self.picker.clone() else { return false };
+        let plain = !k.modifiers.control && !k.modifiers.alt && !k.modifiers.platform;
+        let in_name = s.name.read(cx).focus_handle(cx).is_focused(window);
+        // (the app's own edit boxes are inputs of their own)
+        let in_edit = s.focused_edit(window, cx).is_some();
+        // (the strip's keyboard: one of the app's controls, the file type, Open or Cancel)
+        let strip = self.picker_focus.is_focused(window) && s.keyed.get().is_some();
+        // The name box's history: Alt+Down or F4 opens the same list the arrow does, as the
+        // native name combo. (The list keeps the keyboard once it is up.)
+        if in_name
+            && ((k.modifiers.alt && !k.modifiers.control && !k.modifiers.shift && !k.modifiers.platform && k.key == "down")
+                || (plain && k.key == "f4"))
+        {
+            let opener = s.name_history_opener.borrow().clone();
+            if let Some(opener) = opener {
+                opener.open(window, cx);
+                return true;
+            }
+        }
+        // Alt + the letter an app's label gives a control (`AddPushButton(id, "&Open")`), as
+        // Windows' dialog: the control takes the keyboard, and a button is pressed or a check
+        // box toggled. (A label's `&&` is a literal ampersand, not a mnemonic.)
+        if k.modifiers.alt && !k.modifiers.control && !k.modifiers.platform && !k.modifiers.shift {
+            let mut chars = k.key.chars();
+            if let (Some(ch), None) = (chars.next(), chars.next()) {
+                // (the borrow ends here: a check button's branch below takes `borrow_mut` to
+                // flip its state, and holding the read borrow across it panicked — Alt+T on an
+                // `AddCheckButton` label killed the picker)
+                let found = crate::picker::mnemonic_control(&s.controls.borrow(), ch);
+                if let Some((id, kind)) = found {
+                    use rustyfiles_dialog::proto::{ControlKind, PickEvent};
+                    match kind {
+                        ControlKind::PushButton | ControlKind::CheckButton => {
+                            self.focus_picker_stop(crate::picker::Keyed::Control(id), window, cx);
+                            if kind == ControlKind::PushButton {
+                                s.send_event(PickEvent::ButtonClicked { id });
+                            } else {
+                                let now = {
+                                    let mut controls = s.controls.borrow_mut();
+                                    let Some(c) = controls.iter_mut().find(|c| c.id == id) else { return true };
+                                    c.checked = !c.checked;
+                                    c.checked
+                                };
+                                s.send_event(PickEvent::CheckToggled { id, checked: now });
+                                cx.notify();
+                            }
+                            return true;
+                        }
+                        ControlKind::RadioButtonList | ControlKind::ComboBox | ControlKind::Menu | ControlKind::DropDown | ControlKind::EditBox => {
+                            self.focus_picker_stop(crate::picker::Keyed::Control(id), window, cx);
+                            return true;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        if k.key == "tab" && plain {
+            // (from the list Tab stays the list's; from the name box or an edit box it goes into
+            // the strip, and from the strip's last stop on to the list)
+            if strip || in_name || in_edit {
+                self.move_picker_keyed(!k.modifiers.shift, window, cx);
+                return true;
+            }
+            return false;
+        }
+        if strip {
+            match k.key.as_str() {
+                "escape" if !k.modifiers.modified() => {
+                    crate::picker::cancel(self, window);
+                    return true;
+                }
+                "enter" | "space" => {
+                    crate::picker::activate_keyed(self, window, cx);
+                    return true;
+                }
+                "up" | "left" => return crate::picker::keyed_arrow(self, -1, window, cx),
+                "down" | "right" => return crate::picker::keyed_arrow(self, 1, window, cx),
+                _ => {}
+            }
+        }
+        // (Enter in one of the app's edit boxes is the dialog's default button)
+        if in_edit && k.key == "enter" {
+            crate::picker::accept(self, window, cx);
+            return true;
+        }
+        // (Escape in the name box or an app edit box; in the list it is the list's, which tells
+        // us: FolderEvent::Escape)
+        if k.key == "escape" && !k.modifiers.modified() && (in_name || in_edit) {
+            crate::picker::cancel(self, window);
+            return true;
+        }
+        false
+    }
+
     fn new_view(&mut self, loc: Location, window: &mut Window, cx: &mut Context<Self>) -> Entity<FolderView> {
         let places = self.places.clone();
         let images = self.images.clone();
         let tab = cx.new(|cx| FolderView::new(loc, places, images, cx));
         if let Some(pk) = self.picker.clone() {
-            tab.update(cx, |v, cx| v.set_picking(pk.patterns(), pk.folders_only(), cx));
+            let session = pk.clone();
+            tab.update(cx, |v, cx| v.set_picking(pk.patterns(), pk.folders_only(), Some(session), cx));
         }
         let sub = cx.subscribe_in(&tab, window, |this, emitter, ev: &FolderEvent, window, cx| match ev {
             FolderEvent::Picked(paths) => crate::picker::picked(this, paths.clone(), window, cx),
@@ -1794,6 +2168,52 @@ impl Workspace {
     }
 
     fn activate(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if ix >= self.tabs.len() {
+            return;
+        }
+        // In a dialog, a tab switch is a folder change: the navigation root applies, and the app
+        // is asked before the folder on screen changes (`OnFolderChanging`).
+        if let Some(s) = &self.picker {
+            let target = self.tabs[ix].view().read(cx).location().clone();
+            if let Location::Path(path) = &target
+                && !s.allows_navigation(path)
+            {
+                crate::picker::dialog_log(&format!(
+                    "app picker: tab switch to {} refused (navigation root {})",
+                    path.display(),
+                    s.navigation_root()
+                ));
+                return;
+            }
+            if let Location::Shell { parsing, .. } = &target
+                && !s.allows_shell_navigation(parsing)
+            {
+                crate::picker::dialog_log(&format!(
+                    "app picker: tab switch to {parsing} refused (navigation root {})",
+                    s.navigation_root()
+                ));
+                return;
+            }
+            let now = self.active_tab().read(cx).location().clone();
+            if now != target {
+                let view = self.tabs[ix].view().downgrade();
+                if matches!(target, Location::Path(_) | Location::Shell { .. })
+                    && s.request_folder_change_action(
+                        &target,
+                        view,
+                        crate::picker::NavAction::Activate(ix),
+                    )
+                {
+                    return;
+                }
+            }
+        }
+        self.activate_now(ix, window, cx);
+    }
+
+    /// Brings a tab to the front without asking the app or checking the navigation root (the
+    /// answer to `OnFolderChanging` for a tab switch comes here).
+    pub(crate) fn activate_now(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         if ix >= self.tabs.len() {
             return;
         }
@@ -5245,7 +5665,25 @@ impl Workspace {
         }
         let cur = self.active_tab().read(cx).location().clone();
         let places = self.places.read(cx);
-        let pinned = places.pinned.clone();
+        // `FOS_HIDEPINNEDPLACES`: the dialog's sidebar leaves the user's pinned folders out.
+        let hide_pins = self.picker.as_ref().is_some_and(|s| s.hide_pinned_places());
+        let picking = self.picker.is_some();
+        let mut pinned = if hide_pins { Vec::new() } else { places.pinned.clone() };
+        if picking {
+            // The dialog has no FTP/cloud pins of its own: only file-system folders can be a
+            // path the app receives.
+            pinned.retain(|f| crate::picker::is_filesystem_path(&f.path));
+        }
+        // The Open / Save dialog's own places (`IFileDialog::AddPlace`): the app's top places go
+        // above the pins, its bottom ones under the Recycle Bin, as `FDAP_TOP` / `FDAP_BOTTOM` say.
+        let (app_top, app_bottom): (Vec<_>, Vec<_>) = self
+            .picker
+            .as_ref()
+            .map(|s| s.places.borrow().clone())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|p| !picking || crate::picker::is_filesystem_path(std::path::Path::new(&p.path)))
+            .partition(|p| !p.bottom);
         // (a drive hidden from the sidebar only stays on Home: `hidden_places`, a discussion of 2026-11-30)
         let side_hidden = &cx.global::<crate::settings::Settings>().hidden_places;
         let drives: Vec<_> = places
@@ -5362,72 +5800,91 @@ impl Workspace {
             cx,
             &["user-home", "folder-home"],
         ));
-        if !rail && explorer_look {
-            head = head.child(div().mx_2().mt_2().mb(below_divider).h(px(1.)).flex_shrink_0().bg(section_divider));
-        }
-        // Dropping folders on the header pins them at the end of the list (the way in while nothing is pinned yet); between the pins a
-        // line shows where a dropped folder goes (`pin_insert`), so the header no longer turns into a "drop here to pin" row while
-        // files are dragged. (That row first stood under the pins and pushed everything below it down, issue 301; then the header said
-        // it itself.)
-        let pin_header = header(t!("Sabitlenenler"));
-        let first_pin = pinned.first().map(|f| f.path.clone());
-        let none_pinned = first_pin.is_none();
-        head = head.child(
-            div()
-                .id("sb-pin-header")
-                .flex_shrink_0()
-                .rounded(theme::RADIUS_SM)
-                .child(pin_header)
-                // with pins, a line over the first one says where the folders go; with none, the heading itself lights up
-                .drag_over::<ExternalPaths>(move |s, _, _, _| if none_pinned { s.bg(drop_bg) } else { s })
-                .on_drag_move::<ExternalPaths>(cx.listener(move |this, ev: &DragMoveEvent<ExternalPaths>, _, cx| {
-                    let over = ev.bounds.contains(&ev.event.position) && this.drag_has_dir(ev.drag(cx).paths());
-                    if over {
-                        gpui_windows::dnd_hint::set(gpui_windows::dnd_hint::LINK);
-                    }
-                    let want = if over { first_pin.clone() } else { None };
-                    if this.pin_header_drop != want {
-                        this.pin_header_drop = want;
-                        cx.notify();
-                    }
-                }))
-                .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| match this.pin_header_drop.take() {
-                    Some(first) => this.pin_dropped_at(paths, &first, false, cx),
-                    None => this.pin_dropped(paths, cx),
-                })),
-        );
-        let accent = p.accent;
-        let hd_top = self.hd_installed && cx.global::<crate::settings::Settings>().hd_pinned_top;
-        // the open folder is already a selected row of the sidebar (a pinned folder or a drive): the tree draws no second selection
-        let mut shown_elsewhere = pinned.iter().any(|f| cur == Location::Path(f.path.clone()));
-        let labels = {
-            let named: Vec<(String, &std::path::Path)> = pinned.iter().map(|f| (crate::i18n::td(&f.title), f.path.as_path())).collect();
-            crate::places::pin_labels(&named)
-        };
-        for (i, f) in pinned.into_iter().enumerate() {
-            let loc = Location::Path(f.path.clone());
+        // the app's own top places (AddPlace, FDAP_TOP), as plain folder rows
+        for (i, place) in app_top.iter().enumerate() {
+            let loc = Location::Path(std::path::PathBuf::from(&place.path));
             let active = cur == loc;
-            let title = labels[i].clone();
-            let drag = PinDrag { ix: i, path: f.path.clone(), title: title.clone().into() };
-            let target_path = f.path.clone();
-            let item = self.sidebar_item(("sb-pin", i).into(), f.icon, p.accent, title, loc, active, true, None, p, cx, crate::icon_theme::FOLDER_NAMES);
-            // drag a pin onto another to reorder
+            head = head.child(self.sidebar_item(
+                ("sb-app-top", i).into(),
+                L::Folder,
+                p.accent,
+                place.name.clone(),
+                loc,
+                active,
+                false,
+                None,
+                p,
+                cx,
+                crate::icon_theme::FOLDER_NAMES,
+            ));
+        }
+        let mut shown_elsewhere = pinned.iter().any(|f| cur == Location::Path(f.path.clone()));
+        if !hide_pins {
+            if !rail && explorer_look {
+                head = head.child(div().mx_2().mt_2().mb(below_divider).h(px(1.)).flex_shrink_0().bg(section_divider));
+            }
+            // Dropping folders on the header pins them at the end of the list (the way in while nothing is pinned yet); between the pins a
+            // line shows where a dropped folder goes (`pin_insert`), so the header no longer turns into a "drop here to pin" row while
+            // files are dragged. (That row first stood under the pins and pushed everything below it down, issue 301; then the header said
+            // it itself.)
+            let pin_header = header(t!("Sabitlenenler"));
+            let first_pin = pinned.first().map(|f| f.path.clone());
+            let none_pinned = first_pin.is_none();
             head = head.child(
                 div()
-                    .id(("sb-pin-wrap", i))
-                    .when(explorer_look, |d| d.flex_shrink_0())
-                    .on_drag(drag, |d: &PinDrag, _, _, cx| cx.new(|_| d.clone()))
-                    .drag_over::<PinDrag>(move |s, d: &PinDrag, _, _| {
-                        // moving down inserts after the target, moving up before it
-                        if d.ix < i { s.border_b_2().border_color(accent) } else { s.border_t_2().border_color(accent) }
-                    })
-                    .on_drop(cx.listener(move |this, d: &PinDrag, _, cx| this.move_pin(&d.path, &target_path, cx)))
-                    // a bookmark dropped on a pin is pinned too
-                    .drag_over::<bookmarks_bar::BookmarkDrag>(move |s, _, _, _| s.border_t_2().border_color(accent))
-                    .on_drop(cx.listener(|this, d: &bookmarks_bar::BookmarkDrag, _, cx| this.pin_bookmark(d, cx)))
-                    .child(item),
+                    .id("sb-pin-header")
+                    .flex_shrink_0()
+                    .rounded(theme::RADIUS_SM)
+                    .child(pin_header)
+                    // with pins, a line over the first one says where the folders go; with none, the heading itself lights up
+                    .drag_over::<ExternalPaths>(move |s, _, _, _| if none_pinned { s.bg(drop_bg) } else { s })
+                    .on_drag_move::<ExternalPaths>(cx.listener(move |this, ev: &DragMoveEvent<ExternalPaths>, _, cx| {
+                        let over = ev.bounds.contains(&ev.event.position) && this.drag_has_dir(ev.drag(cx).paths());
+                        if over {
+                            gpui_windows::dnd_hint::set(gpui_windows::dnd_hint::LINK);
+                        }
+                        let want = if over { first_pin.clone() } else { None };
+                        if this.pin_header_drop != want {
+                            this.pin_header_drop = want;
+                            cx.notify();
+                        }
+                    }))
+                    .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| match this.pin_header_drop.take() {
+                        Some(first) => this.pin_dropped_at(paths, &first, false, cx),
+                        None => this.pin_dropped(paths, cx),
+                    })),
             );
+            let accent = p.accent;
+            let labels = {
+                let named: Vec<(String, &std::path::Path)> = pinned.iter().map(|f| (crate::i18n::td(&f.title), f.path.as_path())).collect();
+                crate::places::pin_labels(&named)
+            };
+            for (i, f) in pinned.into_iter().enumerate() {
+                let loc = Location::Path(f.path.clone());
+                let active = cur == loc;
+                let title = labels[i].clone();
+                let drag = PinDrag { ix: i, path: f.path.clone(), title: title.clone().into() };
+                let target_path = f.path.clone();
+                let item = self.sidebar_item(("sb-pin", i).into(), f.icon, p.accent, title, loc, active, true, None, p, cx, crate::icon_theme::FOLDER_NAMES);
+                // drag a pin onto another to reorder
+                head = head.child(
+                    div()
+                        .id(("sb-pin-wrap", i))
+                        .when(explorer_look, |d| d.flex_shrink_0())
+                        .on_drag(drag, |d: &PinDrag, _, _, cx| cx.new(|_| d.clone()))
+                        .drag_over::<PinDrag>(move |s, d: &PinDrag, _, _| {
+                            // moving down inserts after the target, moving up before it
+                            if d.ix < i { s.border_b_2().border_color(accent) } else { s.border_t_2().border_color(accent) }
+                        })
+                        .on_drop(cx.listener(move |this, d: &PinDrag, _, cx| this.move_pin(&d.path, &target_path, cx)))
+                        // a bookmark dropped on a pin is pinned too
+                        .drag_over::<bookmarks_bar::BookmarkDrag>(move |s, _, _, _| s.border_t_2().border_color(accent))
+                        .on_drop(cx.listener(|this, d: &bookmarks_bar::BookmarkDrag, _, cx| this.pin_bookmark(d, cx)))
+                        .child(item),
+                );
+            }
         }
+        let hd_top = self.hd_installed && cx.global::<crate::settings::Settings>().hd_pinned_top;
         // HyperDownload, when the user pinned it: right under the pinned folders
         if hd_top {
             head = head.child(self.sidebar_item(
@@ -5493,7 +5950,16 @@ impl Workspace {
         shown_elsewhere |= drives.iter().any(|d| cur == Location::Path(d.root.clone()));
         col = self.append_tree(col, &cur, shown_elsewhere, rail, p, cx);
         // the user's own places of the Drives section, after the drives (issue 408)
-        let drive_places: Vec<PathBuf> = if shown("drives") { cx.global::<crate::settings::Settings>().drive_places.clone() } else { Vec::new() };
+        let drive_places: Vec<PathBuf> = if shown("drives") {
+            cx.global::<crate::settings::Settings>()
+                .drive_places
+                .iter()
+                .filter(|p| !picking || crate::picker::is_filesystem_path(p))
+                .cloned()
+                .collect()
+        } else {
+            Vec::new()
+        };
         // network drives under Network instead (discussion 1174): their rows are made with the others and put there below
         let net_apart = shown("network") && cx.global::<crate::settings::Settings>().sidebar_network_drives_apart;
         let is_net = |d: &rf_win::drives::Drive| net_apart && d.kind == rf_win::drives::DriveKind::Network;
@@ -5578,7 +6044,10 @@ impl Workspace {
                 col = col.child(self.sidebar_item(("sb-dev", i).into(), L::Usb, p.text_secondary, d.name.clone(), loc, active, false, None, p, cx, &["drive-removable-media"]));
             }
         }
-        let cloud = visible_places(self.places.read(cx).cloud.clone(), &cx.global::<crate::settings::Settings>().hidden_places);
+        let cloud = visible_places(self.places.read(cx).cloud.clone(), &cx.global::<crate::settings::Settings>().hidden_places)
+            .into_iter()
+            .filter(|c| !picking || crate::picker::is_filesystem_path(&c.path))
+            .collect::<Vec<_>>();
         if !cloud.is_empty() && shown("cloud") {
             col = col.child(header(t!("Bulut ve Linux")));
             for (i, c) in cloud.into_iter().enumerate() {
@@ -5650,7 +6119,11 @@ impl Workspace {
         // The tags are known at once, the pins and drives above them a moment later: drawn before those, the coloured tag rows stood
         // at the top of the sidebar for the first 90 ms of a cold start and then jumped down (seen frame by frame:
         // a red and blue flash when a folder is opened with the app closed). They wait for the places.
-        let tag_defs = if shown("tags") && places_loaded { cx.global::<crate::tags::Tags>().0.defs.clone() } else { Vec::new() };
+        let tag_defs = if shown("tags") && places_loaded && !picking {
+            cx.global::<crate::tags::Tags>().0.defs.clone()
+        } else {
+            Vec::new()
+        };
         if !tag_defs.is_empty() {
             col = col.child(header(t!("Etiketler")));
         }
@@ -5690,7 +6163,7 @@ impl Workspace {
             ));
         }
         // (it can be left out, Settings › Appearance › Sidebar sections: discussion 720)
-        col = col.when(shown("recycle"), |col| col.child(self.sidebar_item(
+        col = col.when(shown("recycle") && !picking, |col| col.child(self.sidebar_item(
             "sb-recycle".into(),
             L::Trash,
             p.text_secondary,
@@ -5703,6 +6176,24 @@ impl Workspace {
             cx,
             &["user-trash"],
         )));
+        // the app's own bottom places (AddPlace, FDAP_BOTTOM)
+        for (i, place) in app_bottom.iter().enumerate() {
+            let loc = Location::Path(std::path::PathBuf::from(&place.path));
+            let active = cur == loc;
+            col = col.child(self.sidebar_item(
+                ("sb-app-bottom", i).into(),
+                L::Folder,
+                p.accent,
+                place.name.clone(),
+                loc,
+                active,
+                false,
+                None,
+                p,
+                cx,
+                crate::icon_theme::FOLDER_NAMES,
+            ));
+        }
         let settings = self.sidebar_item(
             "sb-settings".into(),
             L::Settings,
@@ -6956,19 +7447,50 @@ impl Render for Workspace {
         let bookmarks_bar = self.render_bookmarks_bar(&p, window, cx);
         // the command bar acts on folder contents: not on Home, Settings, the Recycle Bin…
         // (the Windows look keeps it on Home too, greyed out as Explorer's is: it went away and the page jumped up, issue 229)
-        let explorer_look = cx.global::<crate::settings::Settings>().windows_file_explorer_theme;
-        let show_commandbar = matches!(self.active_tab().read(cx).location(), Location::Path(_) | Location::Search { .. } | Location::Library { .. } | Location::Tag(_) | Location::Shell { .. })
-            || ((explorer_look || cx.global::<crate::settings::Settings>().commandbar_on_home) && matches!(self.active_tab().read(cx).location(), Location::Home));
-        let commandbar = (show_commandbar && show_toolbar).then(|| self.render_commandbar(&p, cx).into_any_element());
+        let explorer_look = cx
+            .global::<crate::settings::Settings>()
+            .windows_file_explorer_theme;
+        let show_commandbar = matches!(
+            self.active_tab().read(cx).location(),
+            Location::Path(_)
+                | Location::Search { .. }
+                | Location::Library { .. }
+                | Location::Tag(_)
+                | Location::Shell { .. }
+        ) || ((explorer_look || cx.global::<crate::settings::Settings>().commandbar_on_home)
+            && matches!(self.active_tab().read(cx).location(), Location::Home));
+        // Windows' "Hide folders" / "Browse folders" switch: the Open / Save dialog's folder view
+        // (sidebar and list) folded away, leaving the name, type and the app's own controls.
+        // The switch is disabled (`picker::BROWSE_FOLDERS_ENABLED`); the collapsed layout and
+        // every branch below are kept on purpose for a possible future enable.
+        let picker_collapsed = self.picker.as_ref().is_some_and(|s| !s.folders_visible());
+        let commandbar = (show_commandbar && show_toolbar && !picker_collapsed)
+            .then(|| self.render_commandbar(&p, cx).into_any_element());
         // (Settings › "The command bar over the list only" keeps it over the list in the Windows look too, clear of the sidebar)
-        let over_list = cx.global::<crate::settings::Settings>().commandbar_over_list;
-        let (top_commandbar, content_commandbar) = if windows_theme && !over_list { (commandbar, None) } else { (None, commandbar) };
-        let filter_strip = self.render_filter_bar(&p, window, cx);
+        let over_list = cx
+            .global::<crate::settings::Settings>()
+            .commandbar_over_list;
+        let (top_commandbar, content_commandbar) =
+            if windows_theme && !over_list || picker_collapsed {
+                (commandbar, None)
+            } else {
+                (None, commandbar)
+            };
+        let filter_strip = (!picker_collapsed)
+            .then(|| self.render_filter_bar(&p, window, cx))
+            .flatten();
         // Adaptive layout (as Files does): a narrow window gives the list its room first by
         // hiding the preview, then the sidebar. The settings themselves are not changed.
         const LIST_MIN: f32 = 380.;
-        let side_w = if self.sidebar_rail { RAIL_W } else { self.sidebar_w };
-        let show_sidebar = self.sidebar_open && self.compact.is_none() && self.viewport_w >= side_w + LIST_MIN;
+        let side_w = if self.sidebar_rail {
+            RAIL_W
+        } else {
+            self.sidebar_w
+        };
+        let show_sidebar = self.sidebar_open
+            && self.compact.is_none()
+            && !picker_collapsed
+            && self.viewport_w >= side_w + LIST_MIN;
         // (at the right this is the old rule, `viewport_w >= preview_w + LIST_MIN + sidebar`; at the bottom the height decides)
         let preview_bottom = self.preview_at_bottom(cx);
         let side_used = if show_sidebar { side_w } else { 0. };
@@ -7591,9 +8113,12 @@ impl Render for Workspace {
             .relative()
             .children(backdrop_layers)
             .child(titlebar)
+            // (the collapsed dialog keeps the address row, as Windows' does; the command bar,
+            // bookmarks and everything below it go)
             .child(toolbar)
-            .children(bookmarks_bar)
-            .children(top_commandbar)
+            .when(!picker_collapsed, |d| {
+                d.children(bookmarks_bar).children(top_commandbar)
+            })
             .child(
                 h_flex()
                     .flex_1()
@@ -7655,23 +8180,41 @@ impl Render for Workspace {
                             // sidebar and the bars)
                             .when(!windows_theme && !compact, |d| d.mr_2().rounded(theme::RADIUS).border_1().border_color(p.border))
                             .when(left_inset > 0., |d| d.ml_2())
-                            .when(!windows_theme && compact, |d| d.rounded_tl(theme::RADIUS).border_l_1().border_t_1().border_color(p.border))
-                            .children(content_commandbar)
-                            .children(filter_strip)
-                            // (in the Open / Save dialog, a click in the list is the user's own pick: PickSession::touched)
-                            .child(div().flex_1().min_h_0().flex().flex_col().when(self.picker.is_some(), |d| {
-                                d.capture_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, _, _| {
-                                    if let Some(s) = this.picker() {
-                                        s.touched.set(true);
-                                    }
-                                }))
-                            }).child(main_row))
-                            // the floating card of a running operation (Settings → Aktarım ilerlemesi → Yüzen kart)
+                            .when(!windows_theme && compact, |d| {
+                                d.rounded_tl(theme::RADIUS)
+                                    .border_l_1()
+                                    .border_t_1()
+                                    .border_color(p.border)
+                            })
+                            .when(!picker_collapsed, |d| {
+                                d.children(content_commandbar)
+                                    .children(filter_strip)
+                                    // (in the Open / Save dialog, a click in the list is the user's own pick: PickSession::touched)
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_h_0()
+                                            .flex()
+                                            .flex_col()
+                                            .when(self.picker.is_some(), |d| {
+                                                d.capture_any_mouse_down(cx.listener(
+                                                    |this, _: &MouseDownEvent, _, _| {
+                                                        if let Some(s) = this.picker() {
+                                                            s.touched.set(true);
+                                                        }
+                                                    },
+                                                ))
+                                            })
+                                            .child(main_row),
+                                    )
+                            })
+                            // (the floating card of a running operation, Settings → Aktarım ilerlemesi → Yüzen kart)
                             .children(cards)
                             .children(tip_strip)
                             .children(star_strip)
                             .children(donate_strip)
-                            .when(show_statusbar, |d| d.child(status))
+                            .when(show_statusbar && !picker_collapsed, |d| d.child(status))
+                            .when(picker_collapsed, |d| d.child(div().flex_1()))
                             .children(picker_footer)
                             // Windows' own Open / Save keys in rustyfiles' dialog (issue 389): Alt+S saves, Alt+O opens (a folder dialog
                             // takes either), Alt+N goes to the name box; from the list or from the box
@@ -7681,23 +8224,14 @@ impl Render for Workspace {
                                 d.capture_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
                                     let Some(s) = this.picker() else { return };
                                     let k = &ev.keystroke;
+                                    // (the dialog's own keys — Tab, Space, Enter, the arrows, Escape — are taken by the
+                                    // window's keystroke interceptor before any binding; see `picker::open_window`)
                                     let nav = matches!(k.key.as_str(), "up" | "down" | "left" | "right" | "home" | "end" | "pageup" | "pagedown");
-                                    if nav && !s.name.read(cx).focus_handle(cx).is_focused(window) {
+                                    let in_name = s.name.read(cx).focus_handle(cx).is_focused(window);
+                                    let in_edit = s.focused_edit(window, cx).is_some();
+                                    let strip = this.picker_focus.is_focused(window) && s.keyed.get().is_some();
+                                    if nav && !in_name && !in_edit && !strip {
                                         s.touched.set(true);
-                                    }
-                                    // Tab in the name box: the list's own Tab binding belongs to the list's key context, which the box
-                                    // is not in, so the key reaches this listener; the box goes on round the dialog as the list does
-                                    // (issue 389's dialog: the list, then the name box).
-                                    if k.key == "tab" && !k.modifiers.control && !k.modifiers.alt && !k.modifiers.platform {
-                                        if s.name.read(cx).focus_handle(cx).is_focused(window) {
-                                            cx.stop_propagation();
-                                            this.cycle_focus(!k.modifiers.shift, window, cx);
-                                        }
-                                    }
-                                    // (Escape in the name box; in the list it is the list's, which tells us: FolderEvent::Escape)
-                                    if k.key == "escape" && !k.modifiers.modified() && s.name.read(cx).focus_handle(cx).is_focused(window) {
-                                        cx.stop_propagation();
-                                        crate::picker::cancel(this, window);
                                     }
                                 }))
                                 .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
@@ -7714,6 +8248,7 @@ impl Render for Workspace {
                                         }
                                         ("n", _) => {
                                             cx.stop_propagation();
+                                            s.set_keyed(None);
                                             s.name.update(cx, |st, cx| st.focus(window, cx));
                                         }
                                         _ => {}

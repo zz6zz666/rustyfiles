@@ -95,6 +95,12 @@ pub struct Rich {
 
 /// The dialog on show: the window it belongs to, the dialog, the focus to give back, and its own window when it has one.
 struct Host(Option<(AnyWindowHandle, Entity<DialogView>, Option<FocusHandle>, Option<AnyWindowHandle>)>);
+
+/// Whether a question of ours is on screen (the Open dialog's keys must leave the keyboard to
+/// it: Escape cancels the question, not the pick).
+pub fn showing(cx: &App) -> bool {
+    cx.try_global::<Host>().is_some_and(|h| h.0.is_some())
+}
 impl Global for Host {}
 
 /// Shows a dialog. `input = Some(initial)` adds a text box (Enter = first Primary button).

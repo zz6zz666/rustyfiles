@@ -2839,5 +2839,18 @@
  "6530beb3": "Hiển thị ở Trang chủ",
  "e14d7a3b": "Gợi ý",
  "7e7497ff": "Một gợi ý một dòng ở cuối cửa sổ khi nó có ích: mỗi gợi ý một lần, tối đa một gợi ý mỗi ngày",
- "19595131": "Tạo lối tắt tại đây"
+ "19595131": "Tạo lối tắt tại đây",
+ "bb87f033": "Tệp đã chọn không khớp với loại tệp đã chọn.",
+ "0d5427f4": "Không thể trả lại tệp chỉ đọc.",
+ "e3399ce8": "Tệp đang được một chương trình khác sử dụng.",
+ "b5cd6b62": "{name} không tồn tại. Bạn có muốn tạo tệp này không?",
+ "9ac06b66": "Tên tệp không hợp lệ. Tên tệp không được chứa bất kỳ ký tự nào sau đây: \\ / : * ? \" < > |.",
+ "a0ed428f": "Tên tệp quá dài.",
+ "047b8381": "Không thể tạo tệp.",
+ "45b612a0": "Không thể tạo tệp. Hãy đảm bảo bạn có quyền ghi vào thư mục này.",
+ "8aa21fea": "Không tìm thấy thư mục để lưu.",
+ "937a0476": "Hiển thị các phiên bản trước",
+ "1a058cf0": "Ẩn thư mục",
+ "8327e8a6": "Duyệt thư mục",
+ "cade5246": "Không thể lưu tại đây. Vui lòng chọn vị trí khác."
 }

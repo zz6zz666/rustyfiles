@@ -2839,5 +2839,18 @@
  "6530beb3": "Tonen op Start",
  "e14d7a3b": "Suggesties",
  "7e7497ff": "Een suggestie van één regel onderaan het venster wanneer die zou helpen: elk één keer, hoogstens één per dag",
- "19595131": "Snelkoppelingen hier maken"
+ "19595131": "Snelkoppelingen hier maken",
+ "bb87f033": "Het gekozen bestand komt niet overeen met het geselecteerde bestandstype.",
+ "0d5427f4": "Alleen-lezen bestanden kunnen niet worden geretourneerd.",
+ "e3399ce8": "Het bestand wordt gebruikt door een ander programma.",
+ "b5cd6b62": "{name} bestaat niet. Wilt u het maken?",
+ "9ac06b66": "De bestandsnaam is ongeldig. Deze mag geen van deze tekens bevatten: \\ / : * ? \" < > |.",
+ "a0ed428f": "De bestandsnaam is te lang.",
+ "047b8381": "Het bestand kan niet worden gemaakt.",
+ "45b612a0": "Het bestand kan niet worden gemaakt. Controleer of u toestemming hebt om in deze map te schrijven.",
+ "8aa21fea": "De map om in op te slaan is niet gevonden.",
+ "937a0476": "Vorige versies weergeven",
+ "1a058cf0": "Mappen verbergen",
+ "8327e8a6": "Mappen verkennen",
+ "cade5246": "Kan hier niet opslaan. Kies een andere locatie."
 }

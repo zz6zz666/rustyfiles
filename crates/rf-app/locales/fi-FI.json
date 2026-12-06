@@ -2839,5 +2839,18 @@
  "6530beb3": "Näytä alussa",
  "e14d7a3b": "Ehdotukset",
  "7e7497ff": "Yhden rivin ehdotus ikkunan alareunassa, kun siitä on apua: kerran kutakin, enintään yksi päivässä",
- "19595131": "Luo pikakuvakkeet tähän"
+ "19595131": "Luo pikakuvakkeet tähän",
+ "bb87f033": "Valittu tiedosto ei vastaa valittua tiedostotyyppiä.",
+ "0d5427f4": "Vain luku -tiedostoja ei voi palauttaa.",
+ "e3399ce8": "Tiedosto on toisen ohjelman käytössä.",
+ "b5cd6b62": "Tiedostoa {name} ei ole. Haluatko luoda sen?",
+ "9ac06b66": "Tiedostonimi ei kelpaa. Se ei voi sisältää seuraavia merkkejä: \\ / : * ? \" < > |.",
+ "a0ed428f": "Tiedostonimi on liian pitkä.",
+ "047b8381": "Tiedostoa ei voitu luoda.",
+ "45b612a0": "Tiedostoa ei voitu luoda. Varmista, että sinulla on oikeus kirjoittaa tähän kansioon.",
+ "8aa21fea": "Tallennuskansiota ei löytynyt.",
+ "937a0476": "Näytä aiemmat versiot",
+ "1a058cf0": "Piilota kansiot",
+ "8327e8a6": "Selaa kansioita",
+ "cade5246": "Tähän ei voi tallentaa. Valitse toinen sijainti."
 }

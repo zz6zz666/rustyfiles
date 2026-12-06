@@ -2839,5 +2839,18 @@
  "6530beb3": "Mostra a Inici",
  "e14d7a3b": "Suggeriments",
  "7e7497ff": "Un suggeriment d'una línia al peu de la finestra quan ajudi: cadascun una vegada, com a màxim un al dia",
- "19595131": "Crea dreceres aquí"
+ "19595131": "Crea dreceres aquí",
+ "bb87f033": "El fitxer seleccionat no coincideix amb el tipus de fitxer seleccionat.",
+ "0d5427f4": "Els fitxers de només lectura no es poden retornar.",
+ "e3399ce8": "El fitxer està en ús per un altre programa.",
+ "b5cd6b62": "{name} no existeix. Voleu crear-lo?",
+ "9ac06b66": "El nom del fitxer no és vàlid. No pot contenir cap d'aquests caràcters: \\ / : * ? \" < > |.",
+ "a0ed428f": "El nom del fitxer és massa llarg.",
+ "047b8381": "No s'ha pogut crear el fitxer.",
+ "45b612a0": "No s'ha pogut crear el fitxer. Assegureu-vos que teniu permís per escriure en aquesta carpeta.",
+ "8aa21fea": "No s'ha trobat la carpeta on desar.",
+ "937a0476": "Mostra les versions anteriors",
+ "1a058cf0": "Amaga les carpetes",
+ "8327e8a6": "Navega per les carpetes",
+ "cade5246": "No es pot desar aquí. Trieu una altra ubicació."
 }

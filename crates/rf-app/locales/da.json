@@ -2839,5 +2839,18 @@
  "6530beb3": "Vis på startsiden",
  "e14d7a3b": "Forslag",
  "7e7497ff": "Et forslag på én linje nederst i vinduet, når det kan hjælpe: hvert forslag én gang, højst ét om dagen",
- "19595131": "Opret genveje her"
+ "19595131": "Opret genveje her",
+ "bb87f033": "Den valgte fil svarer ikke til den valgte filtype.",
+ "0d5427f4": "Skrivebeskyttede filer kan ikke returneres.",
+ "e3399ce8": "Filen bruges af et andet program.",
+ "b5cd6b62": "{name} findes ikke. Vil du oprette den?",
+ "9ac06b66": "Filnavnet er ugyldigt. Det må ikke indeholde nogen af disse tegn: \\ / : * ? \" < > |.",
+ "a0ed428f": "Filnavnet er for langt.",
+ "047b8381": "Filen kunne ikke oprettes.",
+ "45b612a0": "Filen kunne ikke oprettes. Sørg for, at du har tilladelse til at skrive i denne mappe.",
+ "8aa21fea": "Mappen, der skal gemmes i, blev ikke fundet.",
+ "937a0476": "Vis tidligere versioner",
+ "1a058cf0": "Skjul mapper",
+ "8327e8a6": "Gennemse mapper",
+ "cade5246": "Kan ikke gemme her. Vælg en anden placering."
 }

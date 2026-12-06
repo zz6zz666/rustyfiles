@@ -2839,5 +2839,18 @@
  "6530beb3": "Shfaq në Fillim",
  "e14d7a3b": "Sugjerimet",
  "7e7497ff": "Një sugjerim me një rresht në fund të dritares kur do të ndihmonte: çdo sugjerim një herë, jo më shumë se një në ditë",
- "19595131": "Krijo shkurtore këtu"
+ "19595131": "Krijo shkurtore këtu",
+ "bb87f033": "Skedari i zgjedhur nuk përputhet me llojin e skedarit të zgjedhur.",
+ "0d5427f4": "Skedarët vetëm për lexim nuk mund të kthehen.",
+ "e3399ce8": "Skedari po përdoret nga një program tjetër.",
+ "b5cd6b62": "{name} nuk ekziston. Dëshironi ta krijoni?",
+ "9ac06b66": "Emri i skedarit nuk është i vlefshëm. Ai nuk mund të përmbajë asnjë nga këto karaktere: \\ / : * ? \" < > |.",
+ "a0ed428f": "Emri i skedarit është shumë i gjatë.",
+ "047b8381": "Skedari nuk mund të krijohej.",
+ "45b612a0": "Skedari nuk mund të krijohej. Sigurohuni që keni leje për të shkruar në këtë dosje.",
+ "8aa21fea": "Dosja për të ruajtur nuk u gjet.",
+ "937a0476": "Shfaq versionet e mëparshme",
+ "1a058cf0": "Fshih dosjet",
+ "8327e8a6": "Shfleto dosjet",
+ "cade5246": "Nuk mund të ruhet këtu. Ju lutemi zgjidhni një vendndodhje tjetër."
 }
