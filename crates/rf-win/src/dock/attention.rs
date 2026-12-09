@@ -15,7 +15,13 @@
 //! window to is the button's, which is not on screen. For that time [`suppress_min_rect`] makes this hook answer `HSHELL_GETMINRECT`
 //! with TRUE: a third-party answer cannot move that flight (its rectangle is ignored), but TRUE makes Windows drop it, so the window
 //! fades instead of flying to a button nobody can see. It is not done while another shell owns the shell window, and it is put back
-//! when Explorer's taskbar returns.
+//! when Explorer's taskbar returns. The same answer is given while the genie helper plays the dock's own minimize effect, so that
+//! Windows' flight does not show under it (with no Explorer that answer comes from this process's shell hook instead).
+//!
+//! ONLY THE SHELL'S OWN EVENTS. The dock's own work (minimizing, restoring, bringing a window forward) is not written into this set:
+//! a dot appears when the shell reports a flash and goes when the shell reports the window activated or destroyed, nothing else. The
+//! shell does not say who asked for a flash, so a guess at the click time (ignore this window for a while, drop its dot now) would
+//! swallow real notifications and lose real dots; the dock's own actions are kept from causing a flash at all instead.
 //!
 //! NOT HEARD: the number badge Discord sets on its taskbar button (`ITaskbarList3::SetOverlayIcon`) goes to Explorer's taskbar alone.
 
@@ -36,6 +42,8 @@ static STARTED: OnceLock<()> = OnceLock::new();
 static NOTIFY: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 /// Turned on while the dock hides Explorer's taskbar (see [`suppress_min_rect`]).
 static SUPPRESS_MIN_RECT: AtomicBool = AtomicBool::new(false);
+/// Turned on while the genie helper plays the minimize effect (see [`genie_owns_minimize`]).
+static GENIE_MINIMIZE: AtomicBool = AtomicBool::new(false);
 
 /// What one shell message does to the set of windows that want attention; `true` when the set changed. `foreground` is the window in
 /// front when the message came: a window that flashes while it is in front is already seen.
@@ -56,6 +64,12 @@ pub fn wants(hwnd: isize) -> bool {
 /// instead of flying the window to a button nobody can see. False: Explorer's own answer is used again.
 pub fn suppress_min_rect(on: bool) {
     SUPPRESS_MIN_RECT.store(on, Ordering::Relaxed);
+}
+
+/// While the genie helper plays the minimize effect (experimental; `genie.rs`): answer `HSHELL_GETMINRECT` with TRUE so that
+/// Windows drops its own flight and only the helper's animation is seen. False: the native flight is the one seen.
+pub fn genie_owns_minimize(on: bool) {
+    GENIE_MINIMIZE.store(on, Ordering::Relaxed);
 }
 
 /// Starts listening (once per process; later calls do nothing). `changed` is called on the listener's thread whenever a window starts
@@ -113,10 +127,11 @@ unsafe extern "system" fn wndproc(hwnd: windows::Win32::Foundation::HWND, msg: u
     if msg != message_id() {
         return unsafe { DefWindowProcW(hwnd, msg, wp, lp) };
     }
-    if wp.0 == HSHELL_GETMINRECT && SUPPRESS_MIN_RECT.load(Ordering::Relaxed) && shell_now() == Shell::Explorer {
-        // Explorer's taskbar is hidden: the rectangle Windows would use is the hidden button's place. A third-party
-        // rectangle is ignored, but TRUE stops the native flight, so the window fades instead of flying there. The
-        // window's own rectangle goes in so that an untouched buffer is not left; DWM ignores it in practice.
+    if wp.0 == HSHELL_GETMINRECT && (SUPPRESS_MIN_RECT.load(Ordering::Relaxed) || GENIE_MINIMIZE.load(Ordering::Relaxed)) && shell_now() == Shell::Explorer {
+        // Explorer's taskbar is hidden, or the genie helper is flying the window itself: the rectangle Windows would use is
+        // the hidden button's place. A third-party rectangle is ignored, but TRUE stops the native flight, so the window
+        // fades instead of flying there (or does not fly twice). The window's own rectangle goes in so that an untouched
+        // buffer is not left; DWM ignores it in practice.
         unsafe {
             let info = &mut *(lp.0 as *mut SHELLHOOKINFO);
             let _ = GetWindowRect(info.hwnd, &mut info.rc);

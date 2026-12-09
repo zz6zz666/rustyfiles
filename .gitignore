@@ -10,3 +10,4 @@
 /macos/Sources/rf_macFFI/include/
 /crates/rf-mac/target/
 /.agent-screenshots/
+/tools/genie-helper/rustyfiles-genie.exe

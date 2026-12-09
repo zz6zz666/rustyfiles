@@ -715,6 +715,10 @@ impl MiddleIsland {
     /// (`rf_win::shellhost::shellhook::set_min_targets`: with no Explorer, Windows asks the shell for that place and animates the
     /// window to it). Called on every frame, it does work only when the windows, the layout at rest or the glass's place changed.
     fn tell_min_targets(&mut self, cx: &App) {
+        // the island the genie helper's flight slides under (experimental; `rf_win::dock::genie`): known as soon as the
+        // island exists, also while the rest layout below has not changed
+        let island = host::island_window_on(self.mon, Kind::Middle, cx).map_or(0, |(_, hwnd)| hwnd);
+        rf_win::dock::genie::set_dock(self.mon.0, island);
         let Some(mut glass) = host::visible_glass_rect_on(self.mon, Kind::Middle, cx) else { return };
         let edge = host::dock_edge(cx);
         glass = rf_win::dock::layout::edge_axes(glass, edge);

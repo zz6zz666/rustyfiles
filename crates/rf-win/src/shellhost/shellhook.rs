@@ -21,6 +21,7 @@
 //! NOT RUN in the increment that wrote it: the registration changes what Windows delivers to this process only, but it only does
 //! anything useful without Explorer, which the test copy never has.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -46,6 +47,15 @@ pub const HSHELL_GETMINRECT: usize = 5;
 /// animation at all.
 static MIN_TARGETS: std::sync::Mutex<Vec<(u32, Vec<(isize, [i32; 4])>)>> = std::sync::Mutex::new(Vec::new());
 
+/// While the genie helper plays the dock's minimize effect (`rf_win::dock::genie`): `HSHELL_GETMINRECT` is answered with TRUE, so
+/// that Windows drops its own flight and only the helper's animation is seen. False: the icon's place above is answered as before.
+static GENIE_MINIMIZE: AtomicBool = AtomicBool::new(false);
+
+/// See [`GENIE_MINIMIZE`].
+pub fn genie_owns_minimize(on: bool) {
+    GENIE_MINIMIZE.store(on, Ordering::Relaxed);
+}
+
 /// The island `island` says where its windows' icons are now (an empty list: it has none, or it is gone).
 pub fn set_min_targets(island: u32, targets: Vec<(isize, [i32; 4])>) {
     let mut all = MIN_TARGETS.lock().unwrap_or_else(|p| p.into_inner());
@@ -64,6 +74,22 @@ pub fn min_target(all: &[(u32, Vec<(isize, [i32; 4])>)], hwnd: isize, on_windows
         return Some(first);
     }
     Some(found.find(|r| on_windows_monitor(r)).unwrap_or(first))
+}
+
+/// The centre of the icon `hwnd` minimizes to, on the monitor the window is on (screen px): the table above, for the genie
+/// helper (`rf_win::dock::genie`), which asks for a point rather than the whole slot. `None`: no island shows this window.
+pub fn target_point(hwnd: isize) -> Option<(i32, i32)> {
+    use windows::Win32::Foundation::{HWND, POINT};
+    use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromPoint, MonitorFromWindow};
+    if hwnd == 0 {
+        return None;
+    }
+    unsafe {
+        let mon = MonitorFromWindow(HWND(hwnd as *mut _), MONITOR_DEFAULTTONEAREST);
+        let same = |r: &[i32; 4]| MonitorFromPoint(POINT { x: (r[0] + r[2]) / 2, y: (r[1] + r[3]) / 2 }, MONITOR_DEFAULTTONEAREST) == mon;
+        let all = MIN_TARGETS.lock().unwrap_or_else(|p| p.into_inner());
+        min_target(&all, hwnd, &same).map(|r| ((r[0] + r[2]) / 2, (r[1] + r[3]) / 2))
+    }
 }
 
 /// Answers `HSHELL_GETMINRECT`: fills the rectangle in and says so. `false`: not a window of ours to place (Windows does as it
@@ -236,6 +262,19 @@ unsafe fn register_taskman(hinst: windows::Win32::Foundation::HINSTANCE) -> Opti
     }
 }
 
+/// Answers `HSHELL_GETMINRECT` with TRUE, which makes Windows drop its own minimize flight (a third-party rectangle is ignored).
+/// The window's own rectangle is put in so that an untouched buffer is not left; DWM ignores it in practice.
+unsafe fn drop_min_rect(lp: isize) {
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, SHELLHOOKINFO};
+    if lp == 0 {
+        return;
+    }
+    unsafe {
+        let info = &mut *(lp as *mut SHELLHOOKINFO);
+        let _ = GetWindowRect(info.hwnd, &mut info.rc);
+    }
+}
+
 unsafe extern "system" fn wndproc(hwnd: windows::Win32::Foundation::HWND, msg: u32, wp: windows::Win32::Foundation::WPARAM, lp: windows::Win32::Foundation::LPARAM) -> windows::Win32::Foundation::LRESULT {
     use windows::Win32::Foundation::LRESULT;
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -266,6 +305,10 @@ unsafe extern "system" fn wndproc(hwnd: windows::Win32::Foundation::HWND, msg: u
             m if m == (*ptr).message => {
                 if wp.0 == HSHELL_APPCOMMAND {
                     let _ = (*ptr).tx.send(appcmd::command_of_lparam(lp.0));
+                }
+                if wp.0 == HSHELL_GETMINRECT && GENIE_MINIMIZE.load(Ordering::Relaxed) {
+                    drop_min_rect(lp.0);
+                    return LRESULT(1);
                 }
                 if wp.0 == HSHELL_GETMINRECT && answer_min_rect(lp.0) {
                     return LRESULT(1);

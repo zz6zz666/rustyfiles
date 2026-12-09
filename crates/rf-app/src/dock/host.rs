@@ -2267,6 +2267,8 @@ pub fn shutdown(cx: &mut App) {
     super::corners::stop(cx);
     super::bin_feed::stop(cx);
     super::band_backdrop::stop(cx);
+    // (the experimental genie helper goes with the islands; it also exits by itself when this process does)
+    rf_win::dock::genie::stop();
     let mut host = cx.remove_global::<Host>();
     // the news the Settings page read about the parts goes with the dock
     super::parts_status::stop();
@@ -2417,6 +2419,11 @@ pub fn run(messages: Option<UnboundedReceiver<String>>, cx: &mut App) {
         rf_win::process_age_ms(),
         rf_win::explorer_age_ms().map_or(String::new(), |ms| format!(", {ms} ms after Explorer's"))
     );
+    // The experimental genie helper (MacDock's minimize/restore effect; `rf_win::dock::genie`). It goes with the dock, however
+    // the dock was started: beside Explorer from the Settings switch, or by the guard as the shell at sign-in. Windows' own
+    // minimize flight is turned off while it runs, so the two do not play over each other. Nothing happens when
+    // tools/genie-helper has not been built; it exits with this process.
+    rf_win::dock::genie::start();
     let panel_left = home.left.clone();
     let sys_right = home.right.clone();
     let tray_right = home.right.clone();
